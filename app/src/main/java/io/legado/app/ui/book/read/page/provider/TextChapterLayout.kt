@@ -68,6 +68,8 @@ import io.legado.app.ui.book.read.page.entities.column.BaseColumn
 import io.legado.app.ui.book.read.page.entities.column.TextBaseColumn
 import io.legado.app.ui.book.read.paragraph.ParagraphItems
 import io.legado.app.ui.book.read.page.provider.ChapterProvider.reviewChar
+import io.legado.app.ui.book.read.page.vertical.VerticalLayoutHost
+import io.legado.app.ui.book.read.page.vertical.VerticalPageLayout
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
 
@@ -317,6 +319,21 @@ class TextChapterLayout(
         displayTitle: String,
         bookContent: BookContent,
     ) {
+        if (ReadBookConfig.verticalLayout) {
+            val host = VerticalLayoutHost(
+                textChapter = textChapter,
+                textPages = textPages,
+                book = book,
+                bookContent = bookContent,
+                saveChapterData = saveChapterData,
+                paragraphItems = paragraphItems,
+                channel = channel,
+                listenerProvider = { listener },
+                onFinished = { onCompleted() },
+            )
+            VerticalPageLayout(host, VerticalPageLayout.currentMetrics()).layoutChapter()
+            return
+        }
         val contents = bookContent.textList
         val imageStyle = book.getImageStyle()
         val isSingleImageStyle = imageStyle.equals(Book.imgStyleSingle, true)

@@ -32,6 +32,7 @@ import io.legado.app.ui.book.read.page.entities.column.TextBaseColumn
 import io.legado.app.ui.book.read.page.entities.column.TextColumn
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.book.read.page.provider.TextPageFactory
+import io.legado.app.ui.book.read.page.vertical.VerticalTouchHandler
 import io.legado.app.ui.widget.dialog.PhotoDialog
 import io.legado.app.utils.activity
 import io.legado.app.utils.dpToPx
@@ -492,6 +493,8 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
      * 开始选择符移动
      */
     fun selectStartMove(x: Float, y: Float) {
+        val probeX = if (textPage.isVertical) x else x - 2 * cursorWidth
+        val probeY = if (textPage.isVertical) y - 2 * cursorWidth else y
         touchRough(x, y) { _, textPos, _, _, _ ->
             if (selectStart.compare(textPos) == 0) {
                 return@touchRough
@@ -499,7 +502,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
             if (textPos.compare(selectEnd) <= 0) {
                 selectStartMoveIndex(textPos)
             } else {
-                touchRough(x - 2 * cursorWidth, y) { _, textPos, _, _, _ ->
+                touchRough(probeX, probeY) { _, textPos, _, _, _ ->
                     if (textPos.compare(selectEnd) > 0) {
                         reverseStartCursor = true
                         reverseEndCursor = false
@@ -516,6 +519,8 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
      * 结束选择符移动
      */
     fun selectEndMove(x: Float, y: Float) {
+        val probeX = if (textPage.isVertical) x else x + 2 * cursorWidth
+        val probeY = if (textPage.isVertical) y + 2 * cursorWidth else y
         touchRough(x, y) { _, textPos, _, _, _ ->
             if (textPos.compare(selectEnd) == 0) {
                 return@touchRough
@@ -523,7 +528,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
             if (textPos.compare(selectStart) >= 0) {
                 selectEndMoveIndex(textPos)
             } else {
-                touchRough(x + 2 * cursorWidth, y) { _, textPos, _, _, _ ->
+                touchRough(probeX, probeY) { _, textPos, _, _, _ ->
                     if (textPos.compare(selectStart) < 0) {
                         reverseEndCursor = true
                         reverseStartCursor = false
@@ -552,6 +557,10 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         ) -> Unit
     ) {
         if (!visibleRect.contains(x, y)) return
+        if (textPage.isVertical) {
+            VerticalTouchHandler.touch(textPage, x, y, relativeOffset(0), touched = touched)
+            return
+        }
         var relativeOffset: Float
         for (relativePos in 0..2) {
             relativeOffset = relativeOffset(relativePos)
@@ -608,6 +617,10 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
             column: BaseColumn
         ) -> Unit
     ) {
+        if (textPage.isVertical) {
+            VerticalTouchHandler.touchRough(textPage, width, x, y, relativeOffset(0), touched = touched)
+            return
+        }
         var relativeOffset: Float
         for (relativePos in 0..2) {
             relativeOffset = relativeOffset(relativePos)
@@ -727,12 +740,20 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         selectStart.lineIndex = lineIndex
         selectStart.columnIndex = max(0, charIndex)
         val textLine = relativePage(relativePagePos).getLine(lineIndex)
+        if (textLine.columns.isEmpty()) return
         val textColumn = textLine.getColumn(charIndex)
-        upSelectedStart(
-            if (charIndex < textLine.columns.size) textColumn.start else textColumn.end,
-            textLine.lineBottom + relativeOffset(relativePagePos),
-            textLine.lineTop + relativeOffset(relativePagePos)
-        )
+        if (textLine.isVertical) {
+            val anchor = VerticalTouchHandler.startCursorAnchor(
+                textLine, textColumn, charIndex, relativeOffset(relativePagePos)
+            )
+            upSelectedStart(anchor.x, anchor.y, anchor.menuTop)
+        } else {
+            upSelectedStart(
+                if (charIndex < textLine.columns.size) textColumn.start else textColumn.end,
+                textLine.lineBottom + relativeOffset(relativePagePos),
+                textLine.lineTop + relativeOffset(relativePagePos)
+            )
+        }
         upSelectChars()
     }
 
@@ -751,12 +772,20 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         selectEnd.relativePagePos = relativePage
         selectEnd.lineIndex = lineIndex
         val textLine = relativePage(relativePage).getLine(lineIndex)
+        if (textLine.columns.isEmpty()) return
         selectEnd.columnIndex = min(charIndex, textLine.columns.lastIndex)
         val textColumn = textLine.getColumn(charIndex)
-        upSelectedEnd(
-            if (charIndex > -1) textColumn.end else textColumn.start,
-            textLine.lineBottom + relativeOffset(relativePage)
-        )
+        if (textLine.isVertical) {
+            val anchor = VerticalTouchHandler.endCursorAnchor(
+                textLine, textColumn, charIndex, relativeOffset(relativePage)
+            )
+            upSelectedEnd(anchor.x, anchor.y)
+        } else {
+            upSelectedEnd(
+                if (charIndex > -1) textColumn.end else textColumn.start,
+                textLine.lineBottom + relativeOffset(relativePage)
+            )
+        }
         upSelectChars()
     }
 
@@ -989,8 +1018,16 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         relativeOffset: Float
     ): Boolean {
         if (AppConfig.highlightActionTrigger == "off") return false
-        val x = column.start + callBack.imgBgPaddingStart
-        val y = line.lineTop + relativeOffset + callBack.headerHeight
+        val x = if (line.isVertical) {
+            line.lineCenterX + callBack.imgBgPaddingStart
+        } else {
+            column.start + callBack.imgBgPaddingStart
+        }
+        val y = if (line.isVertical) {
+            column.start + relativeOffset + callBack.headerHeight
+        } else {
+            line.lineTop + relativeOffset + callBack.headerHeight
+        }
         highlightAt(column, textPos, page)?.let {
             callBack.onHighlightClick(it, x, y)
             return true

@@ -544,6 +544,12 @@ object ReadBookConfig {
 
     val isRightTitle get() = titleMode == 3
 
+    var verticalLayout: Boolean
+        get() = config.verticalLayout
+        set(value) {
+            config.verticalLayout = value
+        }
+
     var titleColor: Int
         get() = config.titleColor
         set(value) {
@@ -770,6 +776,7 @@ object ReadBookConfig {
             exportConfig.titleLineSpacingExtra = shareConfig.titleLineSpacingExtra
             exportConfig.paragraphSpacing = shareConfig.paragraphSpacing
             exportConfig.titleMode = shareConfig.titleMode
+            exportConfig.verticalLayout = shareConfig.verticalLayout
             exportConfig.titleSize = shareConfig.titleSize
             exportConfig.titleColor = shareConfig.titleColor
             exportConfig.splitChapterTitle = shareConfig.splitChapterTitle
@@ -934,6 +941,7 @@ object ReadBookConfig {
         var titleLineSpacingExtra: Int = 0,//章节名行距相对字体行高的偏移，单位0.1
         var paragraphSpacing: Int = 2,//段距
         var titleMode: Int = 0,//标题位置 0:居左 1:居中 2:隐藏 3:居右
+        var verticalLayout: Boolean = false,//直排排版
         var titleSize: Int = 0,
         var titleColor: Int = 0,
         var splitChapterTitle: Boolean = false,
@@ -1274,6 +1282,7 @@ object ReadBookConfig {
             "titleLineSpacingExtra" to titleLineSpacingExtra,
             "paragraphSpacing" to paragraphSpacing,
             "titleMode" to titleMode,
+            "verticalLayout" to verticalLayout,
             "titleSize" to titleSize,
             "titleColor" to titleColor,
             "splitChapterTitle" to splitChapterTitle,

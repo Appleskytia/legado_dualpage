@@ -50,6 +50,7 @@ import io.legado.app.ui.book.read.page.entities.TextPage
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.book.read.page.provider.HighlightSpacing
 import io.legado.app.ui.book.read.page.provider.LayoutProgressListener
+import io.legado.app.ui.book.read.page.vertical.VerticalPageTurnHelper
 import io.legado.app.utils.GSON
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.putPrefString
@@ -445,6 +446,7 @@ object ReadBook : CoroutineScope by MainScope() {
 
     /** Whether styles can be applied to the currently visible, coherent layout. */
     fun upHighlightSpacing(chapter: TextChapter, ranges: List<HighlightMatcher.Range>): Boolean {
+        if (chapter.pages.firstOrNull()?.isVertical == true) return true
         val currentBook = book ?: return true
         if (!chapter.isCompleted || chapter.isTransient || !chapter.isForBook(currentBook) ||
             !isActiveTextChapter(chapter)
@@ -1182,7 +1184,7 @@ object ReadBook : CoroutineScope by MainScope() {
                 if (restartReadAloudFromVisiblePage) {
                     readAloud(!BaseReadAloudService.pause)
                 } else {
-                    val scrollPageAnim = !AppConfig.paragraphReadMode && pageAnim() == 3
+                    val scrollPageAnim = !(AppConfig.paragraphReadMode && !ReadBookConfig.verticalLayout) && pageAnim() == 3
                     if (scrollPageAnim && pageChanged) {
                         ReadAloud.pause(appCtx)
                     } else {
@@ -1206,7 +1208,7 @@ object ReadBook : CoroutineScope by MainScope() {
         book ?: return
         val textChapter = curTextChapter ?: return
         if (textChapter.isCompleted) {
-            if (AppConfig.paragraphReadMode) {
+            if (AppConfig.paragraphReadMode && !ReadBookConfig.verticalLayout) {
                 if (BaseReadAloudService.isRun && !ReadAloud.followReadAloudPosition) return
                 ReadAloud.playParagraph(
                     appCtx, durChapterPos, play = play,
@@ -1844,8 +1846,16 @@ object ReadBook : CoroutineScope by MainScope() {
         }
     }
 
-    fun pageAnim(): Int {
+    fun rawPageAnim(): Int {
         return book?.getPageAnim() ?: ReadBookConfig.pageAnim
+    }
+
+    fun pageAnim(): Int {
+        return VerticalPageTurnHelper.effectivePageAnim(
+            configuredAnim = rawPageAnim(),
+            isVertical = ReadBookConfig.verticalLayout,
+            isEInkMode = AppConfig.isEInkMode,
+        )
     }
 
     fun setCharset(charset: String) {
@@ -1864,7 +1874,7 @@ object ReadBook : CoroutineScope by MainScope() {
         anchor: Book.ParagraphAnchor
     ) {
         val book = book?.takeIf { it.bookUrl == bookUrl } ?: return
-        if (!AppConfig.paragraphReadMode || paragraphReaderVisibleSession != 0L) return
+        if (!AppConfig.paragraphReadMode || ReadBookConfig.verticalLayout || paragraphReaderVisibleSession != 0L) return
         val source = bookSource
         val time = System.currentTimeMillis()
         executor.execute {

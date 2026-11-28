@@ -42,6 +42,7 @@ import io.legado.app.ui.book.read.page.entities.column.TextBaseColumn
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.book.read.page.provider.LayoutProgressListener
 import io.legado.app.ui.book.read.page.provider.TextPageFactory
+import io.legado.app.ui.book.read.page.vertical.VerticalPageTurnHelper
 import io.legado.app.utils.activity
 import io.legado.app.utils.invisible
 import io.legado.app.utils.longToastOnUi
@@ -766,44 +767,36 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * 单击
      */
     private fun onSingleTapUp() {
-        when {
-            isTextSelected -> Unit
-            mcRect.contains(startX, startY) -> if (!isAbortAnim) {
-                click(AppConfig.clickActionMC)
+        val zone = when {
+            isTextSelected -> return
+            mcRect.contains(startX, startY) -> {
+                if (isAbortAnim) return
+                VerticalPageTurnHelper.TapZone.MID_CENTER
             }
-
-            bcRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionBC)
-            }
-
-            blRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionBL)
-            }
-
-            brRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionBR)
-            }
-
-            mlRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionML)
-            }
-
-            mrRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionMR)
-            }
-
-            tlRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionTL)
-            }
-
-            tcRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionTC)
-            }
-
-            trRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionTR)
-            }
+            bcRect.contains(startX, startY) -> VerticalPageTurnHelper.TapZone.BOT_CENTER
+            blRect.contains(startX, startY) -> VerticalPageTurnHelper.TapZone.BOT_LEFT
+            brRect.contains(startX, startY) -> VerticalPageTurnHelper.TapZone.BOT_RIGHT
+            mlRect.contains(startX, startY) -> VerticalPageTurnHelper.TapZone.MID_LEFT
+            mrRect.contains(startX, startY) -> VerticalPageTurnHelper.TapZone.MID_RIGHT
+            tlRect.contains(startX, startY) -> VerticalPageTurnHelper.TapZone.TOP_LEFT
+            tcRect.contains(startX, startY) -> VerticalPageTurnHelper.TapZone.TOP_CENTER
+            trRect.contains(startX, startY) -> VerticalPageTurnHelper.TapZone.TOP_RIGHT
+            else -> return
         }
+        val action = VerticalPageTurnHelper.resolveTapAction(
+            zone = zone,
+            isVertical = ReadBookConfig.verticalLayout,
+            tl = AppConfig.clickActionTL,
+            tc = AppConfig.clickActionTC,
+            tr = AppConfig.clickActionTR,
+            ml = AppConfig.clickActionML,
+            mc = AppConfig.clickActionMC,
+            mr = AppConfig.clickActionMR,
+            bl = AppConfig.clickActionBL,
+            bc = AppConfig.clickActionBC,
+            br = AppConfig.clickActionBR,
+        )
+        click(action)
     }
 
     /**

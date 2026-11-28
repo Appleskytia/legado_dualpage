@@ -370,7 +370,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     fun updateParagraphMode() {
-        val enabled = AppConfig.paragraphReadMode
+        val enabled = AppConfig.paragraphReadMode && !ReadBookConfig.verticalLayout
         val changed = paragraphModeActive != enabled
         if (changed) {
             if (paragraphModeActive) binding.paragraphReadView.reportTopItem()
@@ -1358,28 +1358,39 @@ class ReadBookActivity : BaseReadBookActivity(),
             MotionEvent.ACTION_MOVE -> {
                 val rawX = event.rawX + cursorTouchOffsetX
                 val rawY = event.rawY + cursorTouchOffsetY
+                val isVertical = readView.curPage.textPage.isVertical
+                val startAdjustY = if (isVertical) {
+                    cursorLeft.iconHeight * 0.25f
+                } else {
+                    cursorLeft.iconHeight.toFloat()
+                }
+                val endAdjustY = if (isVertical) {
+                    cursorRight.iconHeight * 0.75f
+                } else {
+                    cursorRight.iconHeight.toFloat()
+                }
                 when (v.id) {
                     R.id.cursor_left -> if (!readView.curPage.getReverseStartCursor()) {
                         readView.selectStartMoveAtRaw(
                             rawX + cursorLeft.iconWidth,
-                            rawY - cursorLeft.iconHeight
+                            rawY - startAdjustY
                         )
                     } else {
                         readView.selectEndMoveAtRaw(
                             rawX - cursorRight.iconWidth,
-                            rawY - cursorRight.iconHeight
+                            rawY - endAdjustY
                         )
                     }
 
                     R.id.cursor_right -> if (readView.curPage.getReverseEndCursor()) {
                         readView.selectStartMoveAtRaw(
                             rawX + cursorLeft.iconWidth,
-                            rawY - cursorLeft.iconHeight
+                            rawY - startAdjustY
                         )
                     } else {
                         readView.selectEndMoveAtRaw(
                             rawX - cursorRight.iconWidth,
-                            rawY - cursorRight.iconHeight
+                            rawY - endAdjustY
                         )
                     }
                 }
@@ -1836,6 +1847,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     override fun upPageAnim(upRecorder: Boolean) {
+        updateParagraphMode()
         lifecycleScope.launch {
             binding.readView.upPageAnim(upRecorder)
             upBookmarkIndicator()

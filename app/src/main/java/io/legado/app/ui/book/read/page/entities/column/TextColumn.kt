@@ -9,6 +9,7 @@ import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.HighlightDraw
 import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.entities.TextLine.Companion.emptyTextLine
+import io.legado.app.ui.book.read.page.vertical.VerticalGlyphMode
 
 /**
  * 文字列
@@ -21,6 +22,10 @@ data class TextColumn(
     /**标点挤压后字形在列内的绘制偏移,裁掉的是字框内的空白*/
     val drawOffset: Float = 0f,
     override val isParagraphIndent: Boolean = false,
+    val verticalGlyphMode: VerticalGlyphMode? = null,
+    val verticalDisplayChar: String? = null,
+    val tateChuYokoIndex: Int = 0,
+    val tateChuYokoCount: Int = 0,
 ) : TextBaseColumn {
 
     override var textLine: TextLine = emptyTextLine

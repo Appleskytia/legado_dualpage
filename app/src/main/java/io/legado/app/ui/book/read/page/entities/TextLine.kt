@@ -31,6 +31,8 @@ import io.legado.app.ui.book.read.page.entities.column.TextBaseColumn
 import io.legado.app.ui.book.read.page.entities.column.TextColumn
 import io.legado.app.ui.book.read.page.entities.column.TextHtmlColumn
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
+import io.legado.app.ui.book.read.page.vertical.VerticalPageRenderer
+import io.legado.app.ui.book.read.page.vertical.VerticalTouchHandler
 import io.legado.app.utils.canvasrecorder.CanvasRecorderFactory
 import io.legado.app.utils.canvasrecorder.recordIfNeededThenDraw
 import io.legado.app.utils.dpToPx
@@ -92,12 +94,18 @@ data class TextLine(
     var highlightLeadingSpace: Float = 0f,
     var highlightTrailingSpace: Float = 0f,
     var hasHighlightSpacing: Boolean = false,
+    var isVertical: Boolean = false,
+    var lineLeft: Float = 0f,
+    var lineRight: Float = 0f,
+    var lineCenterX: Float = 0f,
+    var isRightHalfLine: Boolean = true,
 ) {
 
     val columns: List<BaseColumn> get() = textColumns
     val charSize: Int get() = text.length
     val lineStart: Float get() = textColumns.firstOrNull()?.start ?: 0f
     val lineEnd: Float get() = textColumns.lastOrNull()?.end ?: 0f
+    val verticalWidth: Float get() = (lineRight - lineLeft).coerceAtLeast(0f)
     val chapterIndices: IntRange get() = chapterPosition..chapterPosition + charSize
     val height: Float inline get() = lineBottom - lineTop
     val isReviewTitle get() = isTitle && !isTitleNumber
@@ -187,6 +195,9 @@ data class TextLine(
     }
 
     fun isTouch(x: Float, y: Float, relativeOffset: Float): Boolean {
+        if (isVertical) {
+            return VerticalTouchHandler.isLineTouched(this, x, y, relativeOffset)
+        }
         return y > lineTop + relativeOffset
                 && y < lineBottom + relativeOffset
                 && x >= lineStart
@@ -199,6 +210,11 @@ data class TextLine(
     }
 
     fun isVisible(relativeOffset: Float): Boolean {
+        if (isVertical) {
+            return lineRight > lineLeft &&
+                lineBottom + relativeOffset > ChapterProvider.paddingTop &&
+                lineTop + relativeOffset < ChapterProvider.visibleBottom
+        }
         val top = lineTop + relativeOffset
         val bottom = lineBottom + relativeOffset
         val width = bottom - top
@@ -233,6 +249,10 @@ data class TextLine(
     }
 
     fun draw(view: ContentTextView, canvas: Canvas) {
+        if (isVertical) {
+            VerticalPageRenderer.drawLine(this, view, canvas)
+            return
+        }
         if (AppConfig.optimizeRender && !hasOverflowTextStyle) {
             canvasRecorder.recordIfNeededThenDraw(canvas, view.width, renderedHeight()) {
                 drawTextLine(view, this)
@@ -680,6 +700,7 @@ data class TextLine(
     }
 
     fun checkFastDraw(): Boolean {
+        if (isVertical) return false
         if (!FastDrawRule.canDrawWholeLine(
                 AppConfig.optimizeRender, exceed, hangingPunctuation, compressedPunctuation,
                 onlyTextColumn, textPage.isMsgPage

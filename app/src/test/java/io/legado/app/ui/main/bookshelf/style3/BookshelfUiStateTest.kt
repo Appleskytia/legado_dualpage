@@ -84,6 +84,7 @@ class BookshelfUiStateTest {
     fun computeNextStateOnBack_followsOnionLayerPriority() {
         var state = BookshelfUiState(
             selectedGroupId = 4L,
+            activeQuickFilter = QuickFilter.UNREAD,
             searchQuery = "詭秘",
             isSelectionMode = true,
             selectedBookUrls = persistentSetOf("url_1"),
@@ -109,13 +110,19 @@ class BookshelfUiStateTest {
         assertEquals("", step.first.searchQuery)
         state = step.first
 
-        // 4. Reset non-default group back to IdAll
+        // 4. Reset quick filter back to ALL
+        step = computeNextStateOnBack(state)
+        assertTrue(step.second)
+        assertEquals(QuickFilter.ALL, step.first.activeQuickFilter)
+        state = step.first
+
+        // 5. Reset non-default group back to IdAll
         step = computeNextStateOnBack(state)
         assertTrue(step.second)
         assertEquals(BookGroup.IdAll, step.first.selectedGroupId)
         state = step.first
 
-        // 5. Nothing left to peel -> hand off to MainActivity (false)
+        // 6. Nothing left to peel -> hand off to MainActivity (false)
         step = computeNextStateOnBack(state)
         assertFalse(step.second)
     }

@@ -1,43 +1,31 @@
 package io.legado.app.ui.main.bookshelf.style3
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,18 +35,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.compose.components.PersistentBottomCollapse
 import io.legado.app.ui.compose.components.TopNonlinearScrim
 import io.legado.app.ui.compose.theme.LocalSameHueColors
+import io.legado.app.ui.main.bookshelf.style3.components.BookshelfOverlaySlot
+import io.legado.app.ui.main.bookshelf.style3.components.BottomNavigationHub
 import io.legado.app.ui.main.bookshelf.style3.components.ContinueReadingHeroCard
 import io.legado.app.ui.main.bookshelf.style3.components.TextFirstBookCard
 
@@ -67,9 +56,11 @@ import io.legado.app.ui.main.bookshelf.style3.components.TextFirstBookCard
  *
  * - Pure vertical timeline with automatic visual tiering (Active serials -> divider -> Dormant library).
  * - Zero solid top AppBar; uses TopNonlinearScrim for Edge-to-Edge status bar legibility.
- * - Floating bottom dock: single Mini-Player Hero Card + 3-tab capsule + refresh-first FAB,
- *   collapsing smoothly on downward scroll without losing composition state.
- * - Tap-to-dismiss guard prevents accidental book opens when any non-modal overlay is expanded.
+ * - Floating bottom dock: Unified Overlay Slot (Group / Inverted Search / Fan-Out / Batch),
+ *   single Mini-Player Hero Card, and 3-tab BottomNavigationHub + refresh-first FAB.
+ * - Scroll-preview + tap-to-dismiss guard: when an overlay is half-open, the user can still
+ *   vertically scroll the exposed upper bookshelf preview, while tapping any card or blank area
+ *   dismisses the overlay first without accidentally opening a book.
  */
 @Composable
 fun BookshelfScreen(
@@ -79,11 +70,29 @@ fun BookshelfScreen(
     onOpenDetails: (String) -> Unit,
     onToggleSelectBook: (String) -> Unit,
     onLongPressBook: (String) -> Unit,
-    onRefreshBookshelf: () -> Unit,
+    onFabClick: () -> Unit,
+    onFabLongClick: () -> Unit,
     onSwitchTab: (MainTabDestination) -> Unit,
     onReselectBookshelfTab: () -> Unit,
-    onLongPressFab: () -> Unit,
     onDismissOverlay: () -> Unit,
+    onOpenSearchSheet: () -> Unit,
+    onSelectGroup: (Long) -> Unit,
+    onSelectQuickFilter: (QuickFilter) -> Unit,
+    onOpenGroupManage: () -> Unit,
+    onUpdateSearchQuery: (String) -> Unit,
+    onSubmitSearchHistory: (String) -> Unit,
+    onClearSearchHistory: () -> Unit,
+    onOpenGlobalSearch: (String?) -> Unit,
+    onOpenLocalImport: () -> Unit,
+    onEnterSelectionMode: () -> Unit,
+    onOpenBookshelfConfig: () -> Unit,
+    onSelectAll: () -> Unit,
+    onInvertSelection: () -> Unit,
+    onBatchRefresh: () -> Unit,
+    onBatchMoveGroup: () -> Unit,
+    onBatchMarkRead: () -> Unit,
+    onBatchDelete: () -> Unit,
+    onExitSelectionMode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -97,14 +106,12 @@ fun BookshelfScreen(
         }
     }
 
-    // Keep bottom hub visible whenever an overlay or selection mode is active
     LaunchedEffect(uiState.hasActiveOverlay, uiState.isSelectionMode) {
         if (uiState.hasActiveOverlay || uiState.isSelectionMode) {
             isBottomChromeVisible = true
         }
     }
 
-    // Haptic confirmation when refresh completes
     var wasRefreshing by remember { mutableStateOf(false) }
     LaunchedEffect(uiState.isRefreshing) {
         if (wasRefreshing && !uiState.isRefreshing) {
@@ -134,6 +141,12 @@ fun BookshelfScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomContentSpacer = navBarBottom + if (uiState.continueReadingBook != null) 186.dp else 104.dp
 
+    val dismissOnBlankTapModifier = Modifier.pointerInput(uiState.hasActiveOverlay) {
+        if (uiState.hasActiveOverlay) {
+            detectTapGestures(onTap = { onDismissOverlay() })
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -142,14 +155,18 @@ fun BookshelfScreen(
     ) {
         if (!uiState.isLoading && uiState.totalVisibleCount == 0) {
             EmptyBookshelfPlaceholder(
+                hasFilter = uiState.hasActiveFilterOrGroup,
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(dismissOnBlankTapModifier)
                     .padding(horizontal = 32.dp),
             )
         } else {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(dismissOnBlankTapModifier),
                 contentPadding = PaddingValues(
                     start = 14.dp,
                     end = 14.dp,
@@ -158,7 +175,6 @@ fun BookshelfScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // Tier 1: Active serials & recently read books
                 items(
                     items = uiState.activeBooks,
                     key = { "active_${it.bookUrl}" },
@@ -168,12 +184,10 @@ fun BookshelfScreen(
                         isSelected = book.bookUrl in uiState.selectedBookUrls,
                         isSelectionMode = uiState.isSelectionMode,
                         onOpenBook = {
-                            if (uiState.hasActiveOverlay) {
-                                onDismissOverlay()
-                            } else if (uiState.isSelectionMode) {
-                                onToggleSelectBook(book.bookUrl)
-                            } else {
-                                onOpenBook(book.bookUrl)
+                            when {
+                                uiState.hasActiveOverlay -> onDismissOverlay()
+                                uiState.isSelectionMode -> onToggleSelectBook(book.bookUrl)
+                                else -> onOpenBook(book.bookUrl)
                             }
                         },
                         onOpenDetails = {
@@ -183,12 +197,17 @@ fun BookshelfScreen(
                                 onOpenDetails(book.bookUrl)
                             }
                         },
-                        onLongPress = { onLongPressBook(book.bookUrl) },
+                        onLongPress = {
+                            if (uiState.hasActiveOverlay) {
+                                onDismissOverlay()
+                            } else {
+                                onLongPressBook(book.bookUrl)
+                            }
+                        },
                         modifier = Modifier.animateItem(),
                     )
                 }
 
-                // Automatic visual tiering divider between Active and Dormant library
                 if (uiState.activeBooks.isNotEmpty() && uiState.dormantBooks.isNotEmpty()) {
                     item(key = "dormant_tier_divider") {
                         DormantLibraryDivider(
@@ -198,7 +217,6 @@ fun BookshelfScreen(
                     }
                 }
 
-                // Tier 2: Dormant library (caught up / inactive / completed)
                 items(
                     items = uiState.dormantBooks,
                     key = { "dormant_${it.bookUrl}" },
@@ -208,12 +226,10 @@ fun BookshelfScreen(
                         isSelected = book.bookUrl in uiState.selectedBookUrls,
                         isSelectionMode = uiState.isSelectionMode,
                         onOpenBook = {
-                            if (uiState.hasActiveOverlay) {
-                                onDismissOverlay()
-                            } else if (uiState.isSelectionMode) {
-                                onToggleSelectBook(book.bookUrl)
-                            } else {
-                                onOpenBook(book.bookUrl)
+                            when {
+                                uiState.hasActiveOverlay -> onDismissOverlay()
+                                uiState.isSelectionMode -> onToggleSelectBook(book.bookUrl)
+                                else -> onOpenBook(book.bookUrl)
                             }
                         },
                         onOpenDetails = {
@@ -223,30 +239,23 @@ fun BookshelfScreen(
                                 onOpenDetails(book.bookUrl)
                             }
                         },
-                        onLongPress = { onLongPressBook(book.bookUrl) },
+                        onLongPress = {
+                            if (uiState.hasActiveOverlay) {
+                                onDismissOverlay()
+                            } else {
+                                onLongPressBook(book.bookUrl)
+                            }
+                        },
                         modifier = Modifier.animateItem(),
                     )
                 }
             }
         }
 
-        // Non-modal tap-to-dismiss guard over the upper exposed region when overlay is active
-        if (uiState.hasActiveOverlay) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismissOverlay,
-                    ),
-            )
-        }
-
         // Zero-top-bar nonlinear status bar protection scrim
         TopNonlinearScrim(modifier = Modifier.align(Alignment.TopCenter))
 
-        // Bottom floating dock (Mini-Player Hero Card + 3-Tab Floating Hub & Refresh FAB)
+        // Bottom floating dock: Unified Overlay Slot + Hero Card + BottomNavigationHub
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -260,6 +269,29 @@ fun BookshelfScreen(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    BookshelfOverlaySlot(
+                        uiState = uiState,
+                        onDismiss = onDismissOverlay,
+                        onOpenSearchSheet = onOpenSearchSheet,
+                        onSelectGroup = onSelectGroup,
+                        onSelectQuickFilter = onSelectQuickFilter,
+                        onOpenGroupManage = onOpenGroupManage,
+                        onUpdateSearchQuery = onUpdateSearchQuery,
+                        onSubmitSearchHistory = onSubmitSearchHistory,
+                        onClearSearchHistory = onClearSearchHistory,
+                        onOpenGlobalSearch = onOpenGlobalSearch,
+                        onOpenLocalImport = onOpenLocalImport,
+                        onEnterSelectionMode = onEnterSelectionMode,
+                        onOpenBookshelfConfig = onOpenBookshelfConfig,
+                        onSelectAll = onSelectAll,
+                        onInvertSelection = onInvertSelection,
+                        onBatchRefresh = onBatchRefresh,
+                        onBatchMoveGroup = onBatchMoveGroup,
+                        onBatchMarkRead = onBatchMarkRead,
+                        onBatchDelete = onBatchDelete,
+                        onExitSelectionMode = onExitSelectionMode,
+                    )
+
                     val heroBook = uiState.continueReadingBook
                     if (heroBook != null && !uiState.isSelectionMode && !uiState.hasActiveOverlay) {
                         ContinueReadingHeroCard(
@@ -270,15 +302,18 @@ fun BookshelfScreen(
                         )
                     }
 
-                    Phase1BottomHubBar(
+                    BottomNavigationHub(
+                        bookshelfLabel = uiState.selectedGroupName.ifBlank { "書架" },
+                        hasActiveFilterOrGroup = uiState.hasActiveFilterOrGroup,
+                        activeOverlay = uiState.activeOverlay,
                         isLeftHanded = uiState.isLeftHanded,
                         isRefreshing = uiState.isRefreshing,
                         isSelectionMode = uiState.isSelectionMode,
                         selectedCount = uiState.selectedBookUrls.size,
                         onReselectBookshelf = onReselectBookshelfTab,
                         onSwitchTab = onSwitchTab,
-                        onRefreshClick = onRefreshBookshelf,
-                        onFabLongClick = onLongPressFab,
+                        onFabClick = onFabClick,
+                        onFabLongClick = onFabLongClick,
                     )
                 }
             }
@@ -318,7 +353,10 @@ private fun DormantLibraryDivider(
 }
 
 @Composable
-private fun EmptyBookshelfPlaceholder(modifier: Modifier = Modifier) {
+private fun EmptyBookshelfPlaceholder(
+    hasFilter: Boolean,
+    modifier: Modifier = Modifier,
+) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -331,200 +369,14 @@ private fun EmptyBookshelfPlaceholder(modifier: Modifier = Modifier) {
                 modifier = Modifier.size(44.dp),
             )
             Text(
-                text = "書架目前空空的",
+                text = if (hasFilter) "沒有符合目前篩選條件的書籍" else "書架目前空空的",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "長按右下角按鈕搜書或匯入本地書籍",
+                text = if (hasFilter) "點擊「書架」切換分組或按返回鍵清除篩選" else "長按右下角按鈕搜書或匯入本地書籍",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-            )
-        }
-    }
-}
-
-/**
- * Compact 3-tab floating capsule + refresh-first circular FAB for Phase 1.
- * Will be expanded in Phase 2 with the full Unified Overlay Slot (group sheet,
- * inverted search, fan-out menu, and batch action sheet).
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun Phase1BottomHubBar(
-    isLeftHanded: Boolean,
-    isRefreshing: Boolean,
-    isSelectionMode: Boolean,
-    selectedCount: Int,
-    onReselectBookshelf: () -> Unit,
-    onSwitchTab: (MainTabDestination) -> Unit,
-    onRefreshClick: () -> Unit,
-    onFabLongClick: () -> Unit,
-) {
-    val haptic = LocalHapticFeedback.current
-    val sameHue = LocalSameHueColors.current
-
-    val navCapsule: @Composable (Modifier) -> Unit = { capsuleModifier ->
-        Surface(
-            modifier = capsuleModifier.height(60.dp),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 4.dp,
-            shadowElevation = 6.dp,
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                HubNavPillItem(
-                    icon = Icons.Rounded.AutoStories,
-                    label = "書架",
-                    selected = true,
-                    onClick = onReselectBookshelf,
-                    modifier = Modifier.weight(1f),
-                )
-                HubNavPillItem(
-                    icon = Icons.Rounded.Explore,
-                    label = "發現",
-                    selected = false,
-                    onClick = { onSwitchTab(MainTabDestination.EXPLORE) },
-                    modifier = Modifier.weight(1f),
-                )
-                HubNavPillItem(
-                    icon = Icons.Rounded.Settings,
-                    label = "設定",
-                    selected = false,
-                    onClick = { onSwitchTab(MainTabDestination.SETTINGS) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-
-    val fabHub: @Composable () -> Unit = {
-        val fabColor = if (isSelectionMode) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.primaryContainer
-        }
-        val fabContentColor = if (isSelectionMode) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        }
-
-        Box(
-            modifier = Modifier.size(60.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .combinedClickable(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onRefreshClick()
-                        },
-                        onLongClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onFabLongClick()
-                        },
-                    ),
-                shape = CircleShape,
-                color = fabColor,
-                contentColor = fabContentColor,
-                shadowElevation = 6.dp,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (isSelectionMode) {
-                        Text(
-                            text = selectedCount.toString(),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                            ),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "刷新書架",
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
-            }
-
-            if (isRefreshing) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(60.dp),
-                    strokeWidth = 2.5.dp,
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = sameHue.progressRingTrack,
-                )
-            }
-        }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (isLeftHanded) {
-            fabHub()
-            navCapsule(Modifier.weight(1f))
-        } else {
-            navCapsule(Modifier.weight(1f))
-            fabHub()
-        }
-    }
-}
-
-@Composable
-private fun HubNavPillItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val bgColor = if (selected) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-    val tint = if (selected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Row(
-        modifier = modifier
-            .height(44.dp)
-            .clip(CircleShape)
-            .background(bgColor)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(20.dp),
-        )
-        if (selected) {
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = tint,
-                maxLines = 1,
             )
         }
     }

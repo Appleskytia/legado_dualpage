@@ -3,9 +3,12 @@ package io.legado.app.ui.main.bookshelf.style3
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.legado.app.constant.BookType
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookGroup
+import io.legado.app.help.book.isLocal
+import io.legado.app.help.book.isType
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
@@ -32,7 +35,9 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
 
     private data class UiControlState(
         val selectedGroupId: Long = BookGroup.IdAll,
+        val activeQuickFilter: QuickFilter = QuickFilter.ALL,
         val searchQuery: String = "",
+        val recentSearchHistory: List<String> = emptyList(),
         val activeOverlay: BookshelfOverlay = BookshelfOverlay.None,
         val isSelectionMode: Boolean = false,
         val selectedBookUrls: Set<String> = emptySet(),
@@ -59,11 +64,18 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
     ) { books, groups, control ->
         latestBooksSnapshot = books
 
+        val afterQuickFilter = when (control.activeQuickFilter) {
+            QuickFilter.ALL -> books
+            QuickFilter.UNREAD -> books.filter { it.getUnreadChapterNum() > 0 }
+            QuickFilter.LOCAL -> books.filter { it.isLocal }
+            QuickFilter.UPDATE_ERROR -> books.filter { it.isType(BookType.updateError) }
+        }
+
         val filteredBooks = if (control.searchQuery.isBlank()) {
-            books
+            afterQuickFilter
         } else {
             val query = control.searchQuery.trim()
-            books.filter { book ->
+            afterQuickFilter.filter { book ->
                 book.name.contains(query, ignoreCase = true) ||
                     book.author.contains(query, ignoreCase = true)
             }
@@ -96,7 +108,9 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
             groups = visibleGroups.toImmutableList(),
             selectedGroupId = control.selectedGroupId,
             selectedGroupName = selectedGroupName,
+            activeQuickFilter = control.activeQuickFilter,
             searchQuery = control.searchQuery,
+            recentSearchHistory = control.recentSearchHistory.toImmutableList(),
             activeOverlay = control.activeOverlay,
             isSelectionMode = control.isSelectionMode,
             selectedBookUrls = control.selectedBookUrls.toImmutableSet(),
@@ -116,6 +130,12 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
     fun findBookByUrl(bookUrl: String): Book? =
         latestBooksSnapshot.firstOrNull { it.bookUrl == bookUrl }
 
+    fun selectedBooksSnapshot(): List<Book> {
+        val selected = controlState.value.selectedBookUrls
+        if (selected.isEmpty()) return emptyList()
+        return latestBooksSnapshot.filter { it.bookUrl in selected }
+    }
+
     fun selectGroup(groupId: Long) {
         selectedGroupIdFlow.value = groupId
         controlState.update {
@@ -126,8 +146,29 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
         }
     }
 
+    fun selectQuickFilter(filter: QuickFilter) {
+        controlState.update { state ->
+            val next = if (state.activeQuickFilter == filter) QuickFilter.ALL else filter
+            state.copy(activeQuickFilter = next)
+        }
+    }
+
     fun updateSearchQuery(query: String) {
         controlState.update { it.copy(searchQuery = query) }
+    }
+
+    fun recordSearchHistory(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        controlState.update { state ->
+            // Stored oldest -> newest so inverted bottom-up rendering places newest closest to thumb.
+            val updated = (state.recentSearchHistory.filterNot { it == trimmed } + trimmed).takeLast(12)
+            state.copy(recentSearchHistory = updated)
+        }
+    }
+
+    fun clearSearchHistory() {
+        controlState.update { it.copy(recentSearchHistory = emptyList()) }
     }
 
     fun showOverlay(overlay: BookshelfOverlay) {
@@ -152,6 +193,36 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
                 isSelectionMode = stillSelecting,
                 selectedBookUrls = updated,
                 activeOverlay = if (stillSelecting) state.activeOverlay else BookshelfOverlay.None,
+            )
+        }
+    }
+
+    fun selectAllVisible() {
+        val current = uiState.value
+        val allUrls = buildSet {
+            current.activeBooks.forEach { add(it.bookUrl) }
+            current.dormantBooks.forEach { add(it.bookUrl) }
+        }
+        controlState.update {
+            it.copy(
+                isSelectionMode = allUrls.isNotEmpty(),
+                selectedBookUrls = allUrls,
+            )
+        }
+    }
+
+    fun invertVisibleSelection() {
+        val current = uiState.value
+        val visibleUrls = buildSet {
+            current.activeBooks.forEach { add(it.bookUrl) }
+            current.dormantBooks.forEach { add(it.bookUrl) }
+        }
+        controlState.update { state ->
+            val inverted = visibleUrls - state.selectedBookUrls
+            state.copy(
+                isSelectionMode = inverted.isNotEmpty(),
+                selectedBookUrls = inverted,
+                activeOverlay = if (inverted.isNotEmpty()) state.activeOverlay else BookshelfOverlay.None,
             )
         }
     }
@@ -191,6 +262,7 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
             controlState.update {
                 it.copy(
                     selectedGroupId = nextState.selectedGroupId,
+                    activeQuickFilter = nextState.activeQuickFilter,
                     searchQuery = nextState.searchQuery,
                     activeOverlay = nextState.activeOverlay,
                     isSelectionMode = nextState.isSelectionMode,

@@ -20,6 +20,13 @@ enum class MainTabDestination {
     SETTINGS,
 }
 
+enum class QuickFilter {
+    ALL,
+    UNREAD,
+    LOCAL,
+    UPDATE_ERROR,
+}
+
 sealed interface BookshelfOverlay {
     data object None : BookshelfOverlay
     data object GroupSheet : BookshelfOverlay
@@ -77,7 +84,9 @@ data class BookshelfUiState(
     val groups: ImmutableList<BookGroupChipUi> = persistentListOf(),
     val selectedGroupId: Long = BookGroup.IdAll,
     val selectedGroupName: String = "",
+    val activeQuickFilter: QuickFilter = QuickFilter.ALL,
     val searchQuery: String = "",
+    val recentSearchHistory: ImmutableList<String> = persistentListOf(),
     val activeOverlay: BookshelfOverlay = BookshelfOverlay.None,
     val isSelectionMode: Boolean = false,
     val selectedBookUrls: ImmutableSet<String> = persistentSetOf(),
@@ -91,6 +100,11 @@ data class BookshelfUiState(
 
     val hasActiveOverlay: Boolean
         get() = activeOverlay !is BookshelfOverlay.None
+
+    val hasActiveFilterOrGroup: Boolean
+        get() = selectedGroupId != BookGroup.IdAll ||
+            activeQuickFilter != QuickFilter.ALL ||
+            searchQuery.isNotBlank()
 }
 
 /**
@@ -189,6 +203,9 @@ fun computeNextStateOnBack(state: BookshelfUiState): Pair<BookshelfUiState, Bool
 
         state.searchQuery.isNotBlank() ->
             state.copy(searchQuery = "") to true
+
+        state.activeQuickFilter != QuickFilter.ALL ->
+            state.copy(activeQuickFilter = QuickFilter.ALL) to true
 
         state.selectedGroupId != BookGroup.IdAll ->
             state.copy(selectedGroupId = BookGroup.IdAll) to true

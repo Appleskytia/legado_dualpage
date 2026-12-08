@@ -12,19 +12,23 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookGroup
+import io.legado.app.ui.book.group.GroupManageDialog
+import io.legado.app.ui.book.import.local.ImportBookActivity
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.compose.theme.LegadoExpressiveTheme
 import io.legado.app.ui.main.MainActivity
 import io.legado.app.ui.main.bookshelf.BaseBookshelfFragment
+import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
+import io.legado.app.utils.toastOnUi
 
 /**
  * Lightweight Compose host fragment for the Thumb-First Expressive Bookshelf (bookGroupStyle == 2).
  *
  * Strictly adheres to the Read-Only Backend Boundary by reusing MainViewModel,
- * BookshelfViewModel, BookDao, BookGroupDao, and existing reader/info activities.
+ * BookshelfViewModel, BookDao, BookGroupDao, and existing reader/info/group/import activities.
  */
 class BookshelfFragment3() : BaseBookshelfFragment(0) {
 
@@ -75,27 +79,73 @@ class BookshelfFragment3() : BaseBookshelfFragment(0) {
                         onLongPressBook = { bookUrl ->
                             composeViewModel.enterSelectionMode(bookUrl)
                         },
-                        onRefreshBookshelf = {
+                        onFabClick = {
+                            when {
+                                uiState.isSelectionMode ->
+                                    composeViewModel.showOverlay(BookshelfOverlay.BatchActionSheet)
+                                uiState.activeOverlay is BookshelfOverlay.FabMenu ->
+                                    composeViewModel.dismissOverlay()
+                                else ->
+                                    activityViewModel.upToc(books, onlyUpdateRead)
+                            }
+                        },
+                        onFabLongClick = {
                             if (uiState.isSelectionMode) {
                                 composeViewModel.showOverlay(BookshelfOverlay.BatchActionSheet)
                             } else {
-                                activityViewModel.upToc(books, onlyUpdateRead)
+                                composeViewModel.showOverlay(BookshelfOverlay.FabMenu)
                             }
                         },
                         onSwitchTab = { destination ->
+                            composeViewModel.dismissOverlay()
                             (activity as? MainActivity)?.switchToMainTab(destination)
                         },
                         onReselectBookshelfTab = {
-                            if (uiState.activeOverlay is BookshelfOverlay.GroupSheet) {
-                                composeViewModel.dismissOverlay()
-                            } else {
-                                scrollToTopTrigger.intValue += 1
-                            }
-                        },
-                        onLongPressFab = {
-                            SearchActivity.start(requireContext(), null)
+                            composeViewModel.showOverlay(BookshelfOverlay.GroupSheet)
                         },
                         onDismissOverlay = composeViewModel::dismissOverlay,
+                        onOpenSearchSheet = {
+                            composeViewModel.showOverlay(BookshelfOverlay.SearchSheet)
+                        },
+                        onSelectGroup = composeViewModel::selectGroup,
+                        onSelectQuickFilter = composeViewModel::selectQuickFilter,
+                        onOpenGroupManage = {
+                            showDialogFragment<GroupManageDialog>()
+                        },
+                        onUpdateSearchQuery = composeViewModel::updateSearchQuery,
+                        onSubmitSearchHistory = composeViewModel::recordSearchHistory,
+                        onClearSearchHistory = composeViewModel::clearSearchHistory,
+                        onOpenGlobalSearch = { query ->
+                            SearchActivity.start(requireContext(), query)
+                        },
+                        onOpenLocalImport = {
+                            startActivity<ImportBookActivity>()
+                        },
+                        onEnterSelectionMode = {
+                            composeViewModel.enterSelectionMode()
+                        },
+                        onOpenBookshelfConfig = {
+                            configBookshelf()
+                        },
+                        onSelectAll = composeViewModel::selectAllVisible,
+                        onInvertSelection = composeViewModel::invertVisibleSelection,
+                        onBatchRefresh = {
+                            val selected = composeViewModel.selectedBooksSnapshot()
+                            if (selected.isNotEmpty()) {
+                                activityViewModel.upToc(selected, false)
+                                composeViewModel.exitSelectionMode()
+                            }
+                        },
+                        onBatchMoveGroup = {
+                            toastOnUi("批次分組將在 Phase 3 串接")
+                        },
+                        onBatchMarkRead = {
+                            toastOnUi("批次標記已讀將在 Phase 3 串接")
+                        },
+                        onBatchDelete = {
+                            toastOnUi("批次刪除將在 Phase 3 串接")
+                        },
+                        onExitSelectionMode = composeViewModel::exitSelectionMode,
                     )
                 }
             }

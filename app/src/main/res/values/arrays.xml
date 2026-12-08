@@ -30,6 +30,7 @@
 	<string-array name="group_style">
 		<item>Tab</item>
 		<item>Folder</item>
+		<item>Thumb-First Expressive</item>
 	</string-array>
 
 	<string-array name="bookshelf_read_progress">

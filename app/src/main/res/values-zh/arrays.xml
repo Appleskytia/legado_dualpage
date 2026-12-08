@@ -11,6 +11,7 @@
     <string-array name="group_style">
         <item>标签</item>
         <item>文件夹</item>
+        <item>单手极简 (M3E)</item>
     </string-array>
 
     <string-array name="text_suffix">

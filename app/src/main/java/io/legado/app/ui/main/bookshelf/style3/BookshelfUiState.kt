@@ -33,6 +33,8 @@ sealed interface BookshelfOverlay {
     data object SearchSheet : BookshelfOverlay
     data object FabMenu : BookshelfOverlay
     data object BatchActionSheet : BookshelfOverlay
+    data object BatchGroupPicker : BookshelfOverlay
+    data object StylePrefsSheet : BookshelfOverlay
 }
 
 @Immutable
@@ -93,6 +95,7 @@ data class BookshelfUiState(
     val isRefreshing: Boolean = false,
     val refreshPendingCount: Int = 0,
     val isLeftHanded: Boolean = false,
+    val amoledPureBlack: Boolean = false,
     val isLoading: Boolean = true,
 ) {
     val totalVisibleCount: Int
@@ -186,6 +189,12 @@ fun selectContinueReadingBook(
  */
 fun computeNextStateOnBack(state: BookshelfUiState): Pair<BookshelfUiState, Boolean> {
     return when {
+        state.activeOverlay is BookshelfOverlay.BatchGroupPicker ->
+            state.copy(activeOverlay = BookshelfOverlay.BatchActionSheet) to true
+
+        state.activeOverlay is BookshelfOverlay.StylePrefsSheet ->
+            state.copy(activeOverlay = BookshelfOverlay.None) to true
+
         state.activeOverlay is BookshelfOverlay.FabMenu ->
             state.copy(activeOverlay = BookshelfOverlay.None) to true
 

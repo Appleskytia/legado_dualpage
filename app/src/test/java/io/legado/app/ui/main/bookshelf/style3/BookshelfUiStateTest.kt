@@ -126,4 +126,22 @@ class BookshelfUiStateTest {
         step = computeNextStateOnBack(state)
         assertFalse(step.second)
     }
+
+    @Test
+    fun computeNextStateOnBack_peelsBatchGroupPickerToBatchActionSheet() {
+        val state = BookshelfUiState(
+            isSelectionMode = true,
+            selectedBookUrls = persistentSetOf("url_1"),
+            activeOverlay = BookshelfOverlay.BatchGroupPicker,
+        )
+        val (next, consumed) = computeNextStateOnBack(state)
+        assertTrue(consumed)
+        assertEquals(BookshelfOverlay.BatchActionSheet, next.activeOverlay)
+        assertTrue(next.isSelectionMode)
+
+        val prefsState = BookshelfUiState(activeOverlay = BookshelfOverlay.StylePrefsSheet)
+        val (afterPrefs, prefsConsumed) = computeNextStateOnBack(prefsState)
+        assertTrue(prefsConsumed)
+        assertEquals(BookshelfOverlay.None, afterPrefs.activeOverlay)
+    }
 }

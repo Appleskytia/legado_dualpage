@@ -22,7 +22,6 @@ import io.legado.app.ui.main.bookshelf.BaseBookshelfFragment
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
-import io.legado.app.utils.toastOnUi
 
 /**
  * Lightweight Compose host fragment for the Thumb-First Expressive Bookshelf (bookGroupStyle == 2).
@@ -57,8 +56,8 @@ class BookshelfFragment3() : BaseBookshelfFragment(0) {
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                LegadoExpressiveTheme {
-                    val uiState by composeViewModel.uiState.collectAsStateWithLifecycle()
+                val uiState by composeViewModel.uiState.collectAsStateWithLifecycle()
+                LegadoExpressiveTheme(amoledPureBlack = uiState.amoledPureBlack) {
                     BookshelfScreen(
                         uiState = uiState,
                         scrollToTopTrigger = scrollToTopTrigger.intValue,
@@ -127,6 +126,11 @@ class BookshelfFragment3() : BaseBookshelfFragment(0) {
                         onOpenBookshelfConfig = {
                             configBookshelf()
                         },
+                        onOpenStylePrefs = {
+                            composeViewModel.showOverlay(BookshelfOverlay.StylePrefsSheet)
+                        },
+                        onToggleLeftHanded = composeViewModel::setLeftHanded,
+                        onToggleAmoledBlack = composeViewModel::setAmoledPureBlack,
                         onSelectAll = composeViewModel::selectAllVisible,
                         onInvertSelection = composeViewModel::invertVisibleSelection,
                         onBatchRefresh = {
@@ -137,14 +141,11 @@ class BookshelfFragment3() : BaseBookshelfFragment(0) {
                             }
                         },
                         onBatchMoveGroup = {
-                            toastOnUi("批次分組將在 Phase 3 串接")
+                            composeViewModel.showOverlay(BookshelfOverlay.BatchGroupPicker)
                         },
-                        onBatchMarkRead = {
-                            toastOnUi("批次標記已讀將在 Phase 3 串接")
-                        },
-                        onBatchDelete = {
-                            toastOnUi("批次刪除將在 Phase 3 串接")
-                        },
+                        onApplyBatchGroupMask = composeViewModel::moveSelectedBooksToGroup,
+                        onBatchMarkRead = composeViewModel::markSelectedBooksRead,
+                        onConfirmBatchDelete = composeViewModel::deleteSelectedBooks,
                         onExitSelectionMode = composeViewModel::exitSelectionMode,
                     )
                 }

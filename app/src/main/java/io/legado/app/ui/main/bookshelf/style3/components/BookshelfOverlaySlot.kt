@@ -92,10 +92,14 @@ fun BookshelfOverlaySlot(
     onOpenLocalImport: () -> Unit,
     onEnterSelectionMode: () -> Unit,
     onOpenBookshelfConfig: () -> Unit,
+    onOpenStylePrefs: () -> Unit,
+    onToggleLeftHanded: (Boolean) -> Unit,
+    onToggleAmoledBlack: (Boolean) -> Unit,
     onSelectAll: () -> Unit,
     onInvertSelection: () -> Unit,
     onBatchRefresh: () -> Unit,
     onBatchMoveGroup: () -> Unit,
+    onApplyBatchGroupMask: (Long) -> Unit,
     onBatchMarkRead: () -> Unit,
     onBatchDelete: () -> Unit,
     onExitSelectionMode: () -> Unit,
@@ -158,6 +162,7 @@ fun BookshelfOverlaySlot(
                     onOpenGlobalSearch = { onDismiss(); onOpenGlobalSearch(null) },
                     onOpenLocalImport = { onDismiss(); onOpenLocalImport() },
                     onEnterSelectionMode = onEnterSelectionMode,
+                    onOpenStylePrefs = onOpenStylePrefs,
                     onOpenBookshelfConfig = { onDismiss(); onOpenBookshelfConfig() },
                 )
             }
@@ -172,6 +177,25 @@ fun BookshelfOverlaySlot(
                     onBatchMarkRead = onBatchMarkRead,
                     onBatchDelete = onBatchDelete,
                     onExitSelectionMode = onExitSelectionMode,
+                )
+            }
+
+            BookshelfOverlay.BatchGroupPicker -> {
+                BatchGroupPickerOverlay(
+                    groups = uiState.groups.filter { it.groupId > 0L },
+                    selectedCount = uiState.selectedBookUrls.size,
+                    onApplyMask = onApplyBatchGroupMask,
+                    onDismiss = onDismiss,
+                )
+            }
+
+            BookshelfOverlay.StylePrefsSheet -> {
+                StylePrefsOverlay(
+                    isLeftHanded = uiState.isLeftHanded,
+                    amoledPureBlack = uiState.amoledPureBlack,
+                    onToggleLeftHanded = onToggleLeftHanded,
+                    onToggleAmoledBlack = onToggleAmoledBlack,
+                    onDismiss = onDismiss,
                 )
             }
         }
@@ -447,6 +471,7 @@ private fun FabFanOutMenu(
     onOpenGlobalSearch: () -> Unit,
     onOpenLocalImport: () -> Unit,
     onEnterSelectionMode: () -> Unit,
+    onOpenStylePrefs: () -> Unit,
     onOpenBookshelfConfig: () -> Unit,
 ) {
     val alignment = if (isLeftHanded) Alignment.Start else Alignment.End
@@ -461,8 +486,13 @@ private fun FabFanOutMenu(
     ) {
         FanOutMenuItem(
             icon = Icons.Rounded.Tune,
-            label = "書櫃設定",
+            label = "書櫃樣式設定",
             onClick = onOpenBookshelfConfig,
+        )
+        FanOutMenuItem(
+            icon = Icons.Rounded.Tune,
+            label = "單手與純黑偏好",
+            onClick = onOpenStylePrefs,
         )
         FanOutMenuItem(
             icon = Icons.Rounded.Checklist,
@@ -485,6 +515,151 @@ private fun FabFanOutMenu(
             onClick = onOpenLocalSearch,
             emphasized = true,
         )
+    }
+}
+
+@Composable
+private fun BatchGroupPickerOverlay(
+    groups: List<BookGroupChipUi>,
+    selectedCount: Int,
+    onApplyMask: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selectedMask by remember { mutableStateOf(0L) }
+
+    SteplessOverlaySheet(
+        initialHeight = 270.dp,
+        minHeight = 148.dp,
+        maxHeight = 460.dp,
+        onDismissByDrag = onDismiss,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "移至分組（$selectedCount 本）",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            TextButton(onClick = { onApplyMask(selectedMask) }) {
+                Text(
+                    text = if (selectedMask == 0L) "移出分組" else "套用分組",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                )
+            }
+        }
+
+        if (groups.isEmpty()) {
+            Text(
+                text = "尚未建立自訂分組",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(16.dp),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(
+                    items = groups.chunked(3),
+                    key = { row -> row.joinToString("_") { it.groupId.toString() } },
+                ) { rowGroups ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for (group in rowGroups) {
+                            val checked = (selectedMask and group.groupId) != 0L
+                            FilterChip(
+                                selected = checked,
+                                onClick = {
+                                    selectedMask = if (checked) {
+                                        selectedMask and group.groupId.inv()
+                                    } else {
+                                        selectedMask or group.groupId
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        text = group.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(3 - rowGroups.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StylePrefsOverlay(
+    isLeftHanded: Boolean,
+    amoledPureBlack: Boolean,
+    onToggleLeftHanded: (Boolean) -> Unit,
+    onToggleAmoledBlack: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 4.dp,
+        shadowElevation = 6.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "單手與外觀偏好",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = "關閉", modifier = Modifier.size(18.dp))
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = isLeftHanded,
+                    onClick = { onToggleLeftHanded(!isLeftHanded) },
+                    label = { Text("左手鏡像模式") },
+                    modifier = Modifier.weight(1f),
+                )
+                FilterChip(
+                    selected = amoledPureBlack,
+                    onClick = { onToggleAmoledBlack(!amoledPureBlack) },
+                    label = { Text("AMOLED 純黑") },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
 }
 

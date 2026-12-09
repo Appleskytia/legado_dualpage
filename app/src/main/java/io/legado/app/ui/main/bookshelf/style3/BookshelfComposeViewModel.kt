@@ -9,6 +9,11 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isType
+import io.legado.app.data.entities.saveReadRecordSnapshot
+import io.legado.app.model.SourceCallBack
+import io.legado.app.model.localBook.LocalBook
+import io.legado.app.utils.getPrefBoolean
+import io.legado.app.utils.putPrefBoolean
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
@@ -22,13 +27,18 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+private const val PREF_THUMB_FIRST_LEFT_HANDED = "thumbFirstLeftHanded"
+private const val PREF_THUMB_FIRST_AMOLED_BLACK = "thumbFirstAmoledBlack"
 
 /**
- * Thin read-only UDF ViewModel for the Thumb-First Compose Bookshelf.
+ * Thin UDF ViewModel for the Thumb-First Compose Bookshelf.
  *
  * Strictly obeys the Read-Only Backend Boundary:
  * - Reads existing Room flows (`BookDao`, `BookGroupDao`) without modifying DB schema.
  * - Uses `SharingStarted.WhileSubscribed(5_000)` to enforce Zero Background Tax.
+ * - Batch actions delegate directly to Legado's existing BookDao / LocalBook / SourceCallBack APIs.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class BookshelfComposeViewModel(application: Application) : AndroidViewModel(application) {
@@ -43,9 +53,15 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
         val selectedBookUrls: Set<String> = emptySet(),
         val refreshPendingCount: Int = 0,
         val isLeftHanded: Boolean = false,
+        val amoledPureBlack: Boolean = false,
     )
 
-    private val controlState = MutableStateFlow(UiControlState())
+    private val controlState = MutableStateFlow(
+        UiControlState(
+            isLeftHanded = application.getPrefBoolean(PREF_THUMB_FIRST_LEFT_HANDED, false),
+            amoledPureBlack = application.getPrefBoolean(PREF_THUMB_FIRST_AMOLED_BLACK, false),
+        ),
+    )
     private val selectedGroupIdFlow = MutableStateFlow(BookGroup.IdAll)
 
     private val booksByGroupFlow = selectedGroupIdFlow.flatMapLatest { groupId ->
@@ -117,6 +133,7 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
             isRefreshing = control.refreshPendingCount > 0,
             refreshPendingCount = control.refreshPendingCount,
             isLeftHanded = control.isLeftHanded,
+            amoledPureBlack = control.amoledPureBlack,
             isLoading = false,
         )
     }.flowOn(Dispatchers.Default).stateIn(
@@ -161,7 +178,6 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
         controlState.update { state ->
-            // Stored oldest -> newest so inverted bottom-up rendering places newest closest to thumb.
             val updated = (state.recentSearchHistory.filterNot { it == trimmed } + trimmed).takeLast(12)
             state.copy(recentSearchHistory = updated)
         }
@@ -180,6 +196,16 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
 
     fun dismissOverlay() {
         controlState.update { it.copy(activeOverlay = BookshelfOverlay.None) }
+    }
+
+    fun setLeftHanded(enabled: Boolean) {
+        getApplication<Application>().putPrefBoolean(PREF_THUMB_FIRST_LEFT_HANDED, enabled)
+        controlState.update { it.copy(isLeftHanded = enabled) }
+    }
+
+    fun setAmoledPureBlack(enabled: Boolean) {
+        getApplication<Application>().putPrefBoolean(PREF_THUMB_FIRST_AMOLED_BLACK, enabled)
+        controlState.update { it.copy(amoledPureBlack = enabled) }
     }
 
     fun toggleBookSelection(bookUrl: String) {
@@ -245,6 +271,52 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
                 selectedBookUrls = persistentSetOf(),
                 activeOverlay = BookshelfOverlay.None,
             )
+        }
+    }
+
+    fun moveSelectedBooksToGroup(groupMask: Long) {
+        val selected = selectedBooksSnapshot()
+        if (selected.isEmpty()) return
+        exitSelectionMode()
+        viewModelScope.launch(Dispatchers.IO) {
+            val updated = selected.map { it.copy(group = groupMask) }.toTypedArray()
+            appDb.bookDao.updatePreservingCustomCoverUrl(*updated)
+        }
+    }
+
+    fun markSelectedBooksRead() {
+        val selected = selectedBooksSnapshot()
+        if (selected.isEmpty()) return
+        exitSelectionMode()
+        viewModelScope.launch(Dispatchers.IO) {
+            val updated = selected.map { book ->
+                val lastIndex = (book.totalChapterNum - 1).coerceAtLeast(book.durChapterIndex)
+                book.copy(
+                    durChapterIndex = lastIndex,
+                    durChapterTitle = book.latestChapterTitle?.takeIf { it.isNotBlank() }
+                        ?: book.durChapterTitle,
+                    lastCheckCount = 0,
+                )
+            }.toTypedArray()
+            appDb.bookDao.updatePreservingCustomCoverUrl(*updated)
+        }
+    }
+
+    fun deleteSelectedBooks(deleteOriginal: Boolean) {
+        val selected = selectedBooksSnapshot()
+        if (selected.isEmpty()) return
+        exitSelectionMode()
+        viewModelScope.launch(Dispatchers.IO) {
+            selected.forEach { it.saveReadRecordSnapshot() }
+            appDb.bookDao.delete(*selected.toTypedArray())
+            selected.forEach { book ->
+                if (book.isLocal) {
+                    LocalBook.deleteBook(book, deleteOriginal)
+                } else {
+                    val source = appDb.bookSourceDao.getBookSource(book.origin)
+                    SourceCallBack.callBackBook(SourceCallBack.DEL_BOOK_SHELF, source, book)
+                }
+            }
         }
     }
 

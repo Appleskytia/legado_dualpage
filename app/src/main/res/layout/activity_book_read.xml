@@ -66,4 +66,10 @@
         android:id="@+id/read_aloud_float_bar_container"
         layout="@layout/view_read_aloud_float_bar" />
 
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/reader_overlay_compose"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
 </FrameLayout>

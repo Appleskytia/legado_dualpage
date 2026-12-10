@@ -95,6 +95,7 @@ import io.legado.app.ui.book.bookmark.BookmarkDialog
 import io.legado.app.ui.book.changesource.ChangeBookSourceDialog
 import io.legado.app.ui.book.changesource.ChangeChapterSourceDialog
 import io.legado.app.ui.book.info.BookInfoActivity
+import io.legado.app.ui.book.read.compose.ReaderOverlayController
 import io.legado.app.ui.book.read.config.AutoReadDialog
 import io.legado.app.ui.book.read.config.BgTextConfigDialog.Companion.BG_COLOR
 import io.legado.app.ui.book.read.config.BgTextConfigDialog.Companion.REVIEW_ICON_COLOR
@@ -586,6 +587,13 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
         }
         onBackPressedDispatcher.addCallback(this) {
+            if (AppConfig.bookGroupStyle == 2 &&
+                readerOverlayController.handleBack(menuLayoutIsVisible) {
+                    binding.readMenu.runMenuOut()
+                }
+            ) {
+                return@addCallback
+            }
             if (isShowingSearchResult) {
                 exitSearchMenu()
                 restoreLastBookProcess()
@@ -2118,10 +2126,35 @@ class ReadBookActivity : BaseReadBookActivity(),
         replaceActivity.launch(Intent(this, ReplaceRuleActivity::class.java))
     }
 
+    private val readerOverlayController by lazy {
+        ReaderOverlayController(
+            composeView = binding.readerOverlayCompose,
+            lifecycleScope = lifecycleScope,
+            onHideReadMenuHud = {
+                if (menuLayoutIsVisible) {
+                    binding.readMenu.runMenuOut()
+                }
+            },
+            onOpenLegacyStyleDialog = {
+                showDialogFragment<ReadStyleDialog>()
+            },
+            onOpenLegacyToc = {
+                ReadBook.book?.let { tocActivity.launch(it.bookUrl) }
+            },
+            onJumpToChapter = { chapterIndex ->
+                viewModel.openChapter(chapterIndex)
+            },
+        )
+    }
+
     /**
      * 打开目录
      */
     override fun openChapterList() {
+        if (AppConfig.bookGroupStyle == 2) {
+            readerOverlayController.openToc()
+            return
+        }
         ReadBook.book?.let {
             tocActivity.launch(it.bookUrl)
         }
@@ -2175,6 +2208,10 @@ class ReadBookActivity : BaseReadBookActivity(),
      * 显示阅读样式配置
      */
     override fun showReadStyle() {
+        if (AppConfig.bookGroupStyle == 2) {
+            readerOverlayController.openTypography()
+            return
+        }
         showDialogFragment<ReadStyleDialog>()
     }
 

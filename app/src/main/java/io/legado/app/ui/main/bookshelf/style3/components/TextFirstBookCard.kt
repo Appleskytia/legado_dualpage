@@ -64,9 +64,13 @@ fun TextFirstBookCard(
     onOpenDetails: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
     val contentAlpha = if (book.isActiveTier || isSelected) 1f else 0.72f
+    val coverWidth = if (compact) 38.dp else 44.dp
+    val coverHeight = if (compact) 54.dp else 62.dp
+    val rightSlotSize = if (compact) 34.dp else 40.dp
 
     val swipeState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
@@ -138,14 +142,19 @@ fun TextFirstBookCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .alpha(contentAlpha)
-                    .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                    .padding(
+                        start = if (compact) 10.dp else 12.dp,
+                        top = if (compact) 8.dp else 10.dp,
+                        bottom = if (compact) 8.dp else 10.dp,
+                        end = 4.dp,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Left: fixed-ratio small rounded cover thumbnail as color memory anchor
                 Box(
                     modifier = Modifier
-                        .width(44.dp)
-                        .height(62.dp)
+                        .width(coverWidth)
+                        .height(coverHeight)
                         .clip(RoundedCornerShape(10.dp)),
                 ) {
                     LegadoBookCoverThumbnail(
@@ -156,7 +165,7 @@ fun TextFirstBookCard(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(if (compact) 8.dp else 12.dp))
 
                 // Center: primary visual weight on title + author/chapter subtitle
                 Column(
@@ -167,7 +176,7 @@ fun TextFirstBookCard(
                         text = book.name,
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
+                            fontSize = if (compact) 14.sp else 15.sp,
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
@@ -184,9 +193,9 @@ fun TextFirstBookCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(if (compact) 4.dp else 8.dp))
 
-                // Right: exact unread count capsule (+N) + fixed 40.dp action/selection slot (zero horizontal shift)
+                // Right: exact unread count capsule (+N) + fixed action/selection slot (zero horizontal shift)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -212,12 +221,15 @@ fun TextFirstBookCard(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
                                 ),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(
+                                    horizontal = if (compact) 6.dp else 8.dp,
+                                    vertical = 3.dp,
+                                ),
                             )
                         }
                     }
                     Box(
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(rightSlotSize),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (isSelectionMode) {
@@ -233,12 +245,12 @@ fun TextFirstBookCard(
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                                 },
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(if (compact) 20.dp else 22.dp),
                             )
                         } else {
                             IconButton(
                                 onClick = onOpenDetails,
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(rightSlotSize),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.MoreVert,

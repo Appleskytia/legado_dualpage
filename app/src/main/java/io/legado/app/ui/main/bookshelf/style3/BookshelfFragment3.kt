@@ -124,6 +124,8 @@ class BookshelfFragment3() : BaseBookshelfFragment(0) {
                         },
                         onToggleLeftHanded = composeViewModel::setLeftHanded,
                         onToggleAmoledBlack = composeViewModel::setAmoledPureBlack,
+                        onSelectWideDockAlignment = composeViewModel::setWideDockAlignment,
+                        onSelectWideGridColumns = composeViewModel::setWideGridColumns,
                         onSelectAll = composeViewModel::selectAllVisible,
                         onInvertSelection = composeViewModel::invertVisibleSelection,
                         onBatchRefresh = {

@@ -12,6 +12,10 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 
 const val DEFAULT_ACTIVE_WINDOW_MILLIS: Long = 14L * 24L * 60L * 60L * 1000L
+const val WIDE_SCREEN_MIN_DP: Int = 600
+const val DEFAULT_WIDE_GRID_COLUMNS: Int = 3
+const val MIN_WIDE_GRID_COLUMNS: Int = 2
+const val MAX_WIDE_GRID_COLUMNS: Int = 5
 
 enum class MainTabDestination {
     BOOKSHELF,
@@ -25,6 +29,56 @@ enum class QuickFilter {
     UNREAD,
     LOCAL,
     UPDATE_ERROR,
+}
+
+/**
+ * Horizontal dock alignment for wide screens (`>= 600dp`).
+ * - [LEFT]: docked bottom-left with left-handed layout (FAB on left).
+ * - [CENTER]: docked bottom-center with right-handed layout (FAB on right).
+ * - [RIGHT]: docked bottom-right with right-handed layout (FAB on right).
+ */
+enum class WideDockAlignment(val prefValue: Int) {
+    LEFT(0),
+    CENTER(1),
+    RIGHT(2),
+    ;
+
+    companion object {
+        fun fromPrefValue(value: Int): WideDockAlignment =
+            entries.firstOrNull { it.prefValue == value } ?: RIGHT
+    }
+}
+
+/**
+ * Resolves effective left-handed dock/hero/menu layout.
+ * On wide screens, [WideDockAlignment.CENTER] and [WideDockAlignment.RIGHT] place the FAB on the right,
+ * while [WideDockAlignment.LEFT] mirrors the dock so the FAB sits on the left.
+ */
+fun resolveEffectiveDockLeftHanded(
+    isWideScreen: Boolean,
+    isLeftHanded: Boolean,
+    wideDockAlignment: WideDockAlignment,
+): Boolean {
+    return if (isWideScreen) {
+        wideDockAlignment == WideDockAlignment.LEFT
+    } else {
+        isLeftHanded
+    }
+}
+
+/**
+ * Resolves bookshelf grid columns for the current viewport width.
+ * Phones (`< 600dp`) always use 1 column; wide screens use [preferredWideColumns] (default 3, up to 5),
+ * bounded so cards remain legible on narrower split-screen / foldable viewports.
+ */
+fun resolveBookshelfGridColumns(
+    screenWidthDp: Int,
+    preferredWideColumns: Int,
+): Int {
+    if (screenWidthDp < WIDE_SCREEN_MIN_DP) return 1
+    val maxSafeColumns = ((screenWidthDp - 32) / 170)
+        .coerceIn(MIN_WIDE_GRID_COLUMNS, MAX_WIDE_GRID_COLUMNS)
+    return preferredWideColumns.coerceIn(MIN_WIDE_GRID_COLUMNS, maxSafeColumns)
 }
 
 sealed interface BookshelfOverlay {
@@ -96,6 +150,8 @@ data class BookshelfUiState(
     val refreshPendingCount: Int = 0,
     val isLeftHanded: Boolean = false,
     val amoledPureBlack: Boolean = false,
+    val wideDockAlignment: WideDockAlignment = WideDockAlignment.RIGHT,
+    val wideGridColumns: Int = DEFAULT_WIDE_GRID_COLUMNS,
     val isLoading: Boolean = true,
 ) {
     val totalVisibleCount: Int

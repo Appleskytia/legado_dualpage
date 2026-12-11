@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -37,7 +38,8 @@ import androidx.compose.ui.unit.dp
  *
  * Designed for the Unified Overlay Slot in `legado-thumb-first-spec`:
  * - Grows directly above the bottom control hub with NO full-screen dimming scrim.
- * - Supports stepless resizing between [minHeight] and [maxHeight].
+ * - Supports stepless resizing between [minHeight] and [maxHeight], dynamically clamped
+ *   against the current viewport height and IME height so short landscape tablets never clip.
  * - Can optionally apply `NavigationBar ∪ IME` padding when hosted standalone.
  */
 @Composable
@@ -51,9 +53,20 @@ fun SteplessOverlaySheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
+    val imeBottomDp = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+    val chromeReserve = if (applySystemAndImeInsets) 64.dp else 132.dp
+    val availableViewportHeight = (screenHeightDp - imeBottomDp - chromeReserve).coerceAtLeast(minHeight)
+    val effectiveMaxHeight = minOf(
+        maxHeight,
+        (availableViewportHeight * 0.78f).coerceAtLeast(minHeight),
+    )
+    val effectiveInitialHeight = initialHeight.coerceIn(minHeight, effectiveMaxHeight)
+
     var currentHeight by remember(initialHeight) {
-        mutableStateOf(initialHeight.coerceIn(minHeight, maxHeight))
+        mutableStateOf(effectiveInitialHeight)
     }
+    val clampedHeight = currentHeight.coerceIn(minHeight, effectiveMaxHeight)
 
     val insetModifier = if (applySystemAndImeInsets) {
         Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
@@ -65,8 +78,8 @@ fun SteplessOverlaySheet(
         modifier = modifier
             .fillMaxWidth()
             .then(insetModifier)
-            .heightIn(min = minHeight, max = maxHeight)
-            .height(currentHeight),
+            .heightIn(min = minHeight, max = effectiveMaxHeight)
+            .height(clampedHeight),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 4.dp,
@@ -77,7 +90,7 @@ fun SteplessOverlaySheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(minHeight, maxHeight, onDismissByDrag) {
+                    .pointerInput(minHeight, effectiveMaxHeight, onDismissByDrag) {
                         var pendingCollapse = false
                         detectVerticalDragGestures(
                             onDragEnd = {
@@ -90,7 +103,7 @@ fun SteplessOverlaySheet(
                                 val deltaDp = with(density) { (-dragAmountPx).toDp() }
                                 val next = currentHeight + deltaDp
                                 pendingCollapse = onDismissByDrag != null && next < (minHeight - 32.dp)
-                                currentHeight = next.coerceIn(minHeight, maxHeight)
+                                currentHeight = next.coerceIn(minHeight, effectiveMaxHeight)
                             },
                         )
                     }

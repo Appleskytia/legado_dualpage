@@ -11,6 +11,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,7 +68,10 @@ import io.legado.app.ui.compose.components.SteplessOverlaySheet
 import io.legado.app.ui.main.bookshelf.style3.BookGroupChipUi
 import io.legado.app.ui.main.bookshelf.style3.BookshelfOverlay
 import io.legado.app.ui.main.bookshelf.style3.BookshelfUiState
+import io.legado.app.ui.main.bookshelf.style3.MAX_WIDE_GRID_COLUMNS
+import io.legado.app.ui.main.bookshelf.style3.MIN_WIDE_GRID_COLUMNS
 import io.legado.app.ui.main.bookshelf.style3.QuickFilter
+import io.legado.app.ui.main.bookshelf.style3.WideDockAlignment
 
 /**
  * Unified non-modal overlay slot growing directly above the BottomNavigationHub.
@@ -80,6 +85,7 @@ import io.legado.app.ui.main.bookshelf.style3.QuickFilter
 @Composable
 fun BookshelfOverlaySlot(
     uiState: BookshelfUiState,
+    effectiveLeftHanded: Boolean,
     onDismiss: () -> Unit,
     onSelectGroup: (Long) -> Unit,
     onSelectQuickFilter: (QuickFilter) -> Unit,
@@ -94,6 +100,8 @@ fun BookshelfOverlaySlot(
     onOpenStylePrefs: () -> Unit,
     onToggleLeftHanded: (Boolean) -> Unit,
     onToggleAmoledBlack: (Boolean) -> Unit,
+    onSelectWideDockAlignment: (WideDockAlignment) -> Unit,
+    onSelectWideGridColumns: (Int) -> Unit,
     onSelectAll: () -> Unit,
     onInvertSelection: () -> Unit,
     onBatchRefresh: () -> Unit,
@@ -104,7 +112,7 @@ fun BookshelfOverlaySlot(
     onExitSelectionMode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pivotX = if (uiState.isLeftHanded) 0.15f else 0.85f
+    val pivotX = if (effectiveLeftHanded) 0.15f else 0.85f
 
     AnimatedContent(
         targetState = uiState.activeOverlay,
@@ -156,7 +164,7 @@ fun BookshelfOverlaySlot(
 
             BookshelfOverlay.FabMenu -> {
                 FabFanOutMenu(
-                    isLeftHanded = uiState.isLeftHanded,
+                    isLeftHanded = effectiveLeftHanded,
                     onOpenGlobalSearch = { onDismiss(); onOpenGlobalSearch(null) },
                     onOpenLocalImport = { onDismiss(); onOpenLocalImport() },
                     onEnterSelectionMode = onEnterSelectionMode,
@@ -191,8 +199,12 @@ fun BookshelfOverlaySlot(
                 StylePrefsOverlay(
                     isLeftHanded = uiState.isLeftHanded,
                     amoledPureBlack = uiState.amoledPureBlack,
+                    wideDockAlignment = uiState.wideDockAlignment,
+                    wideGridColumns = uiState.wideGridColumns,
                     onToggleLeftHanded = onToggleLeftHanded,
                     onToggleAmoledBlack = onToggleAmoledBlack,
+                    onSelectWideDockAlignment = onSelectWideDockAlignment,
+                    onSelectWideGridColumns = onSelectWideGridColumns,
                     onDismiss = onDismiss,
                 )
             }
@@ -603,8 +615,12 @@ private fun BatchGroupPickerOverlay(
 private fun StylePrefsOverlay(
     isLeftHanded: Boolean,
     amoledPureBlack: Boolean,
+    wideDockAlignment: WideDockAlignment,
+    wideGridColumns: Int,
     onToggleLeftHanded: (Boolean) -> Unit,
     onToggleAmoledBlack: (Boolean) -> Unit,
+    onSelectWideDockAlignment: (WideDockAlignment) -> Unit,
+    onSelectWideGridColumns: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     Surface(
@@ -617,6 +633,7 @@ private fun StylePrefsOverlay(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -641,15 +658,83 @@ private fun StylePrefsOverlay(
                 FilterChip(
                     selected = isLeftHanded,
                     onClick = { onToggleLeftHanded(!isLeftHanded) },
-                    label = { Text("左手鏡像模式") },
+                    label = { Text("左手鏡像模式", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.weight(1f),
                 )
                 FilterChip(
                     selected = amoledPureBlack,
                     onClick = { onToggleAmoledBlack(!amoledPureBlack) },
-                    label = { Text("AMOLED 純黑") },
+                    label = { Text("AMOLED 純黑", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.weight(1f),
                 )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+            // Wide-screen dock alignment: Left / Center (FAB on right) / Right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "寬螢幕底欄停靠",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "置中時 + 鈕在右",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    WideDockAlignment.LEFT to "靠左",
+                    WideDockAlignment.CENTER to "置中",
+                    WideDockAlignment.RIGHT to "靠右",
+                ).forEach { (alignment, label) ->
+                    FilterChip(
+                        selected = wideDockAlignment == alignment,
+                        onClick = { onSelectWideDockAlignment(alignment) },
+                        label = { Text(label, maxLines = 1) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // Wide-screen bookshelf grid column count: 2..5 (default 3)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "寬螢幕書架欄數",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "預設 3 欄，最高 5 欄",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                (MIN_WIDE_GRID_COLUMNS..MAX_WIDE_GRID_COLUMNS).forEach { cols ->
+                    FilterChip(
+                        selected = wideGridColumns == cols,
+                        onClick = { onSelectWideGridColumns(cols) },
+                        label = { Text("${cols} 欄", maxLines = 1) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }

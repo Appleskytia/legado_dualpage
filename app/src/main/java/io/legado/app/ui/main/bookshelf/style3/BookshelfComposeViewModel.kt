@@ -13,7 +13,9 @@ import io.legado.app.data.entities.saveReadRecordSnapshot
 import io.legado.app.model.SourceCallBack
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.utils.getPrefBoolean
+import io.legado.app.utils.getPrefInt
 import io.legado.app.utils.putPrefBoolean
+import io.legado.app.utils.putPrefInt
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
@@ -31,6 +33,8 @@ import kotlinx.coroutines.launch
 
 private const val PREF_THUMB_FIRST_LEFT_HANDED = "thumbFirstLeftHanded"
 private const val PREF_THUMB_FIRST_AMOLED_BLACK = "thumbFirstAmoledBlack"
+private const val PREF_THUMB_FIRST_WIDE_DOCK_ALIGNMENT = "thumbFirstWideDockAlignment"
+private const val PREF_THUMB_FIRST_WIDE_GRID_COLUMNS = "thumbFirstWideGridColumns"
 
 /**
  * Thin UDF ViewModel for the Thumb-First Compose Bookshelf.
@@ -54,12 +58,24 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
         val refreshPendingCount: Int = 0,
         val isLeftHanded: Boolean = false,
         val amoledPureBlack: Boolean = false,
+        val wideDockAlignment: WideDockAlignment = WideDockAlignment.RIGHT,
+        val wideGridColumns: Int = DEFAULT_WIDE_GRID_COLUMNS,
     )
 
     private val controlState = MutableStateFlow(
         UiControlState(
             isLeftHanded = application.getPrefBoolean(PREF_THUMB_FIRST_LEFT_HANDED, false),
             amoledPureBlack = application.getPrefBoolean(PREF_THUMB_FIRST_AMOLED_BLACK, false),
+            wideDockAlignment = WideDockAlignment.fromPrefValue(
+                application.getPrefInt(
+                    PREF_THUMB_FIRST_WIDE_DOCK_ALIGNMENT,
+                    WideDockAlignment.RIGHT.prefValue,
+                ),
+            ),
+            wideGridColumns = application.getPrefInt(
+                PREF_THUMB_FIRST_WIDE_GRID_COLUMNS,
+                DEFAULT_WIDE_GRID_COLUMNS,
+            ).coerceIn(MIN_WIDE_GRID_COLUMNS, MAX_WIDE_GRID_COLUMNS),
         ),
     )
     private val selectedGroupIdFlow = MutableStateFlow(BookGroup.IdAll)
@@ -134,6 +150,8 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
             refreshPendingCount = control.refreshPendingCount,
             isLeftHanded = control.isLeftHanded,
             amoledPureBlack = control.amoledPureBlack,
+            wideDockAlignment = control.wideDockAlignment,
+            wideGridColumns = control.wideGridColumns,
             isLoading = false,
         )
     }.flowOn(Dispatchers.Default).stateIn(
@@ -206,6 +224,17 @@ class BookshelfComposeViewModel(application: Application) : AndroidViewModel(app
     fun setAmoledPureBlack(enabled: Boolean) {
         getApplication<Application>().putPrefBoolean(PREF_THUMB_FIRST_AMOLED_BLACK, enabled)
         controlState.update { it.copy(amoledPureBlack = enabled) }
+    }
+
+    fun setWideDockAlignment(alignment: WideDockAlignment) {
+        getApplication<Application>().putPrefInt(PREF_THUMB_FIRST_WIDE_DOCK_ALIGNMENT, alignment.prefValue)
+        controlState.update { it.copy(wideDockAlignment = alignment) }
+    }
+
+    fun setWideGridColumns(columns: Int) {
+        val clamped = columns.coerceIn(MIN_WIDE_GRID_COLUMNS, MAX_WIDE_GRID_COLUMNS)
+        getApplication<Application>().putPrefInt(PREF_THUMB_FIRST_WIDE_GRID_COLUMNS, clamped)
+        controlState.update { it.copy(wideGridColumns = clamped) }
     }
 
     fun toggleBookSelection(bookUrl: String) {

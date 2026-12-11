@@ -144,4 +144,48 @@ class BookshelfUiStateTest {
         assertTrue(prefsConsumed)
         assertEquals(BookshelfOverlay.None, afterPrefs.activeOverlay)
     }
+
+    @Test
+    fun resolveEffectiveDockLeftHanded_centerUsesRightHandedLayoutOnWideScreen() {
+        assertTrue(
+            resolveEffectiveDockLeftHanded(
+                isWideScreen = true,
+                isLeftHanded = false,
+                wideDockAlignment = WideDockAlignment.LEFT,
+            ),
+        )
+        assertFalse(
+            resolveEffectiveDockLeftHanded(
+                isWideScreen = true,
+                isLeftHanded = true,
+                wideDockAlignment = WideDockAlignment.CENTER,
+            ),
+        )
+        assertFalse(
+            resolveEffectiveDockLeftHanded(
+                isWideScreen = true,
+                isLeftHanded = true,
+                wideDockAlignment = WideDockAlignment.RIGHT,
+            ),
+        )
+        // Narrow phone screens still obey the phone left-handed toggle
+        assertTrue(
+            resolveEffectiveDockLeftHanded(
+                isWideScreen = false,
+                isLeftHanded = true,
+                wideDockAlignment = WideDockAlignment.RIGHT,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveBookshelfGridColumns_defaultsTo3AndSupportsUpTo5OnWideTablets() {
+        assertEquals(1, resolveBookshelfGridColumns(screenWidthDp = 360, preferredWideColumns = 3))
+        assertEquals(1, resolveBookshelfGridColumns(screenWidthDp = 412, preferredWideColumns = 5))
+        assertEquals(3, resolveBookshelfGridColumns(screenWidthDp = 1200, preferredWideColumns = DEFAULT_WIDE_GRID_COLUMNS))
+        assertEquals(5, resolveBookshelfGridColumns(screenWidthDp = 1200, preferredWideColumns = 5))
+        assertEquals(2, resolveBookshelfGridColumns(screenWidthDp = 1200, preferredWideColumns = 2))
+        // Clamped gracefully on narrower 600dp wide window so cards stay legible
+        assertEquals(3, resolveBookshelfGridColumns(screenWidthDp = 600, preferredWideColumns = 5))
+    }
 }

@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.read.page.provider
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Paint.FontMetrics
 import android.graphics.RectF
@@ -9,11 +10,13 @@ import android.os.Build
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.util.LruCache
+import androidx.core.graphics.PaintCompat
 import androidx.core.os.postDelayed
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.EventBus
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
+import io.legado.app.help.PaintPool
 import io.legado.app.help.book.BookContent
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
@@ -34,6 +37,8 @@ import io.legado.app.utils.spToPx
 import io.legado.app.utils.textHeight
 import kotlinx.coroutines.CoroutineScope
 import splitties.init.appCtx
+import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 import androidx.core.net.toUri
 
 internal object ReviewColumnGeometry {
@@ -194,6 +199,18 @@ object ChapterProvider {
     var contentPaint: TextPaint = TextPaint()
 
     @JvmStatic
+    var verticalTitlePaint: TextPaint = TextPaint()
+
+    @JvmStatic
+    var verticalTitleNumberPaint: TextPaint = TextPaint()
+
+    @JvmStatic
+    var verticalContentPaint: TextPaint = TextPaint()
+
+    private val verticalVertCache = ConcurrentHashMap<String, Boolean>()
+    private val verticalGlyphCache = ConcurrentHashMap<String, Boolean>()
+
+    @JvmStatic
     var reviewPaint: TextPaint = TextPaint()
 
     @JvmStatic
@@ -294,7 +311,21 @@ object ChapterProvider {
                 textSize = (ReadBookConfig.textSize + ReadBookConfig.titleNumberSize)
                     .toFloat().spToPx()
             }
+            verticalTitlePaint = TextPaint(titlePaint).apply {
+                letterSpacing = 0f
+                fontFeatureSettings = "vert"
+            }
+            verticalContentPaint = TextPaint(contentPaint).apply {
+                letterSpacing = 0f
+                fontFeatureSettings = "vert"
+            }
+            verticalTitleNumberPaint = TextPaint(titleNumberPaint).apply {
+                letterSpacing = 0f
+                fontFeatureSettings = "vert"
+            }
         }
+        verticalVertCache.clear()
+        verticalGlyphCache.clear()
         reviewPaint.color = ReadBookConfig.reviewIconColor.takeIf { it != 0 }
             ?: if (AppConfig.isNightTheme) {
                 ColorUtils.lightenColor(contentPaint.color)
@@ -440,6 +471,7 @@ object ChapterProvider {
     }
 
     private fun updateReviewTrailingInset(textLine: TextLine, applied: Boolean): Boolean {
+        if (textLine.isVertical) return false
         val trailingPadding = textLine.reviewTrailingPadding ?: return false
         val nextInset = ReviewColumnGeometry.trailingInset(
             getReviewWidth(true),
@@ -501,6 +533,21 @@ object ChapterProvider {
         reviewColumn: ReviewColumn,
         textLine: TextLine,
     ): Boolean {
+        if (textLine.isVertical) {
+            val height = getReviewHeight(textLine.isReviewTitle).coerceAtLeast(1f)
+            val textEnd = textLine.columns.lastOrNull { it !is ReviewColumn }?.end
+                ?: textLine.lineBottom
+            val maxBottom = maxOf(paddingTop.toFloat() + height, visibleBottom.toFloat())
+            val start = minOf(textEnd + 2f.dpToPx(), maxBottom - height)
+            val end = start + height
+            val changed = reviewColumn.start != start || reviewColumn.end != end
+            reviewColumn.start = start
+            reviewColumn.end = end
+            if (end > textLine.lineBottom) {
+                textLine.lineBottom = end
+            }
+            return changed
+        }
         val width = if (textLine.highlightReviewGap != null) textLine.highlightReviewWidth
             else getReviewWidth(textLine.isReviewTitle)
         val textEnd = textLine.columns.lastOrNull { it !is ReviewColumn }?.end
@@ -807,6 +854,58 @@ object ChapterProvider {
         visibleHeight = viewHeight - paddingTop - paddingBottom
         visibleRight = viewWidth - paddingRight
         visibleBottom = paddingTop + visibleHeight
+    }
+
+    internal fun supportsVerticalFeature(paint: TextPaint, glyph: String): Boolean {
+        if (glyph.isEmpty()) return false
+        val key = "${System.identityHashCode(paint.typeface)}:$glyph"
+        return verticalVertCache.getOrPut(key) {
+            probeVerticalFeature(paint, glyph)
+        }
+    }
+
+    internal fun hasVerticalGlyph(paint: TextPaint, glyph: String): Boolean {
+        if (glyph.isEmpty()) return false
+        val key = "${System.identityHashCode(paint.typeface)}:$glyph"
+        return verticalGlyphCache.getOrPut(key) {
+            runCatching { PaintCompat.hasGlyph(paint, glyph) }.getOrDefault(false)
+        }
+    }
+
+    private fun probeVerticalFeature(basePaint: TextPaint, glyph: String): Boolean {
+        return runCatching {
+            val size = 24
+            val bmpNormal = Bitmap.createBitmap(size, size, Bitmap.Config.ALPHA_8)
+            val bmpVert = Bitmap.createBitmap(size, size, Bitmap.Config.ALPHA_8)
+            val pNormal = PaintPool.obtain()
+            val pVert = PaintPool.obtain()
+            try {
+                pNormal.set(basePaint)
+                pNormal.textSize = 18f
+                pNormal.letterSpacing = 0f
+                pNormal.textAlign = Paint.Align.CENTER
+                pNormal.fontFeatureSettings = null
+
+                pVert.set(pNormal)
+                pVert.fontFeatureSettings = "vert"
+
+                val fm = pNormal.fontMetrics
+                val baseline = size / 2f - (fm.ascent + fm.descent) / 2f
+                Canvas(bmpNormal).drawText(glyph, size / 2f, baseline, pNormal)
+                Canvas(bmpVert).drawText(glyph, size / 2f, baseline, pVert)
+
+                val bufA = ByteBuffer.allocate(bmpNormal.byteCount)
+                val bufB = ByteBuffer.allocate(bmpVert.byteCount)
+                bmpNormal.copyPixelsToBuffer(bufA)
+                bmpVert.copyPixelsToBuffer(bufB)
+                !bufA.array().contentEquals(bufB.array())
+            } finally {
+                PaintPool.recycle(pNormal)
+                PaintPool.recycle(pVert)
+                bmpNormal.recycle()
+                bmpVert.recycle()
+            }
+        }.getOrDefault(false)
     }
 
 }

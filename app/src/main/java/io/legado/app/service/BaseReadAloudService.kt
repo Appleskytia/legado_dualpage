@@ -39,6 +39,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.help.MediaHelp
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.glide.ImageLoader
 import io.legado.app.lib.permission.Permissions
@@ -592,7 +593,7 @@ abstract class BaseReadAloudService : BaseService(),
         startPos: Int,
         rewindToSentenceStart: Boolean
     ) {
-        if (AppConfig.paragraphReadMode) {
+        if (AppConfig.paragraphReadMode && !ReadBookConfig.verticalLayout) {
             newParagraphReadAloud(play, ReadBook.durChapterPos, null)
             return
         }

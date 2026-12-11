@@ -16,6 +16,8 @@ import io.legado.app.ui.book.read.page.entities.TextChapter.Companion.emptyTextC
 import io.legado.app.ui.book.read.page.entities.column.TextBaseColumn
 import io.legado.app.ui.book.read.page.entities.column.TextColumn
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
+import io.legado.app.ui.book.read.page.vertical.VerticalPageLayout
+import io.legado.app.ui.book.read.page.vertical.VerticalPageRenderer
 import io.legado.app.utils.canvasrecorder.CanvasRecorderFactory
 import io.legado.app.utils.canvasrecorder.recordIfNeeded
 import io.legado.app.utils.dpToPx
@@ -57,6 +59,8 @@ data class TextPage(
     var isMsgPage: Boolean = false
     var canvasRecorder = CanvasRecorderFactory.create(true)
     var doublePage = false
+    var isVertical = false
+    var verticalRightHalfLineSize: Int = 0
     var paddingTop = ChapterProvider.paddingTop
     var isCompleted = false
     var hasReadAloudSpan = false
@@ -98,6 +102,10 @@ data class TextPage(
      * 底部对齐更新行位置
      */
     fun upLinesPosition() {
+        if (isVertical) {
+            VerticalPageLayout.justifyLinesHorizontal(this)
+            return
+        }
         if (!ReadBookConfig.textBottomJustify) return
         if (textLines.size <= 1) return
         if (leftLineSize == 0) {
@@ -338,6 +346,10 @@ data class TextPage(
 
     @Suppress("DEPRECATION")
     private fun drawPage(view: ContentTextView, canvas: Canvas) {
+        if (isVertical) {
+            VerticalPageRenderer.drawPage(this, view, canvas)
+            return
+        }
         val overflow = 10.dpToPx().toFloat()
         for (i in lines.indices) {
             val line = lines[i]
@@ -397,6 +409,10 @@ data class TextPage(
     }
 
     fun upRenderHeight() {
-        renderHeight = ceil(lines.maxOf { it.renderBottom() }).toInt()
+        renderHeight = if (isVertical) {
+            maxOf(ChapterProvider.viewHeight, ceil(lines.maxOfOrNull { it.lineBottom } ?: 0f).toInt())
+        } else {
+            ceil(lines.maxOf { it.renderBottom() }).toInt()
+        }
     }
 }

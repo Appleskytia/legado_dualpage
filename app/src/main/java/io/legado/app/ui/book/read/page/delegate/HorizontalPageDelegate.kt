@@ -1,8 +1,10 @@
 package io.legado.app.ui.book.read.page.delegate
 
 import android.view.MotionEvent
+import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.page.ReadView
 import io.legado.app.ui.book.read.page.entities.PageDirection
+import io.legado.app.ui.book.read.page.vertical.VerticalPageTurnHelper
 import io.legado.app.utils.canvasrecorder.CanvasRecorderFactory
 import io.legado.app.utils.screenshot
 
@@ -11,6 +13,7 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
     protected var curRecorder = CanvasRecorderFactory.create()
     protected var prevRecorder = CanvasRecorderFactory.create()
     protected var nextRecorder = CanvasRecorderFactory.create()
+    protected val isRtlPageTurn: Boolean get() = ReadBookConfig.verticalLayout
     private val slopSquare get() = readView.pageSlopSquare2
 
     override fun setDirection(direction: PageDirection) {
@@ -60,6 +63,10 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
     }
 
     private fun onScroll(event: MotionEvent) {
+        if (isRtlPageTurn) {
+            onScrollRtl(event)
+            return
+        }
         val action: Int = event.action
         val pointerUp =
             action and MotionEvent.ACTION_MASK == MotionEvent.ACTION_POINTER_UP
@@ -128,6 +135,79 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
         }
     }
 
+    private fun onScrollRtl(event: MotionEvent) {
+        val action: Int = event.action
+        val pointerUp =
+            action and MotionEvent.ACTION_MASK == MotionEvent.ACTION_POINTER_UP
+        val skipIndex = if (pointerUp) event.actionIndex else -1
+        var sumX = 0f
+        var sumY = 0f
+        val count: Int = event.pointerCount
+        for (i in 0 until count) {
+            if (skipIndex == i) continue
+            sumX += event.getX(i)
+            sumY += event.getY(i)
+        }
+        val div = if (pointerUp) count - 1 else count
+        val focusX = sumX / div
+        val focusY = sumY / div
+        if (!isMoved) {
+            val deltaX = (focusX - startX).toInt()
+            val deltaY = (focusY - startY).toInt()
+            val distance = deltaX * deltaX + deltaY * deltaY
+            isMoved = distance > slopSquare
+            if (isMoved) {
+                readView.markReadPositionChanged()
+                when (VerticalPageTurnHelper.resolveSwipeDirection(focusX - startX, isRtl = true)) {
+                    PageDirection.NEXT -> {
+                        if (!hasNext()) {
+                            noNext = true
+                            return
+                        }
+                        setDirection(PageDirection.NEXT)
+                    }
+
+                    PageDirection.PREV -> {
+                        if (!hasPrev()) {
+                            noNext = true
+                            return
+                        }
+                        setDirection(PageDirection.PREV)
+                    }
+
+                    else -> Unit
+                }
+                readView.setStartPoint(focusX, focusY, false)
+            }
+        }
+        if (isMoved) {
+            val delta = focusX - startX
+            if (mDirection == PageDirection.NEXT && delta < 0) {
+                if (!hasPrev()) {
+                    noNext = true
+                    return
+                }
+                setDirection(PageDirection.PREV)
+                readView.setStartPoint(focusX, focusY, false)
+            } else if (mDirection == PageDirection.PREV && delta > 0) {
+                if (!hasNext()) {
+                    noNext = true
+                    return
+                }
+                setDirection(PageDirection.NEXT)
+                readView.setStartPoint(focusX, focusY, false)
+            }
+            isCancel = VerticalPageTurnHelper.isSwipeCancelled(
+                direction = mDirection,
+                focusX = focusX,
+                lastX = lastX,
+                isRtl = true,
+            )
+            isRunning = true
+            readView.setTouchPoint(focusX, focusY)
+        }
+    }
+
     override fun abortAnim() {
         isStarted = false
         isMoved = false
@@ -152,7 +232,12 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
             startY > viewHeight / 2 -> viewHeight.toFloat() * 0.9f
             else -> 1f
         }
-        readView.setStartPoint(viewWidth.toFloat() * 0.9f, y, false)
+        val x = if (isRtlPageTurn) {
+            VerticalPageTurnHelper.rtlSwipeStartPointX(PageDirection.NEXT, viewWidth)
+        } else {
+            viewWidth.toFloat() * 0.9f
+        }
+        readView.setStartPoint(x, y, false)
         onAnimStart(animationSpeed)
     }
 
@@ -160,7 +245,12 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
         abortAnim()
         if (!hasPrev()) return
         setDirection(PageDirection.PREV)
-        readView.setStartPoint(0f, viewHeight.toFloat(), false)
+        val x = if (isRtlPageTurn) {
+            VerticalPageTurnHelper.rtlSwipeStartPointX(PageDirection.PREV, viewWidth)
+        } else {
+            0f
+        }
+        readView.setStartPoint(x, viewHeight.toFloat(), false)
         onAnimStart(animationSpeed)
     }
 

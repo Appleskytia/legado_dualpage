@@ -95,6 +95,7 @@ import io.legado.app.ui.book.bookmark.BookmarkDialog
 import io.legado.app.ui.book.changesource.ChangeBookSourceDialog
 import io.legado.app.ui.book.changesource.ChangeChapterSourceDialog
 import io.legado.app.ui.book.info.BookInfoActivity
+import io.legado.app.ui.book.read.compose.ReaderOverlayController
 import io.legado.app.ui.book.read.config.AutoReadDialog
 import io.legado.app.ui.book.read.config.BgTextConfigDialog.Companion.BG_COLOR
 import io.legado.app.ui.book.read.config.BgTextConfigDialog.Companion.REVIEW_ICON_COLOR
@@ -370,7 +371,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     fun updateParagraphMode() {
-        val enabled = AppConfig.paragraphReadMode
+        val enabled = AppConfig.paragraphReadMode && !ReadBookConfig.verticalLayout
         val changed = paragraphModeActive != enabled
         if (changed) {
             if (paragraphModeActive) binding.paragraphReadView.reportTopItem()
@@ -586,6 +587,13 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
         }
         onBackPressedDispatcher.addCallback(this) {
+            if (AppConfig.bookGroupStyle == 2 &&
+                readerOverlayController.handleBack(menuLayoutIsVisible) {
+                    binding.readMenu.runMenuOut()
+                }
+            ) {
+                return@addCallback
+            }
             if (isShowingSearchResult) {
                 exitSearchMenu()
                 restoreLastBookProcess()
@@ -1358,28 +1366,39 @@ class ReadBookActivity : BaseReadBookActivity(),
             MotionEvent.ACTION_MOVE -> {
                 val rawX = event.rawX + cursorTouchOffsetX
                 val rawY = event.rawY + cursorTouchOffsetY
+                val isVertical = readView.curPage.textPage.isVertical
+                val startAdjustY = if (isVertical) {
+                    cursorLeft.iconHeight * 0.25f
+                } else {
+                    cursorLeft.iconHeight.toFloat()
+                }
+                val endAdjustY = if (isVertical) {
+                    cursorRight.iconHeight * 0.75f
+                } else {
+                    cursorRight.iconHeight.toFloat()
+                }
                 when (v.id) {
                     R.id.cursor_left -> if (!readView.curPage.getReverseStartCursor()) {
                         readView.selectStartMoveAtRaw(
                             rawX + cursorLeft.iconWidth,
-                            rawY - cursorLeft.iconHeight
+                            rawY - startAdjustY
                         )
                     } else {
                         readView.selectEndMoveAtRaw(
                             rawX - cursorRight.iconWidth,
-                            rawY - cursorRight.iconHeight
+                            rawY - endAdjustY
                         )
                     }
 
                     R.id.cursor_right -> if (readView.curPage.getReverseEndCursor()) {
                         readView.selectStartMoveAtRaw(
                             rawX + cursorLeft.iconWidth,
-                            rawY - cursorLeft.iconHeight
+                            rawY - startAdjustY
                         )
                     } else {
                         readView.selectEndMoveAtRaw(
                             rawX - cursorRight.iconWidth,
-                            rawY - cursorRight.iconHeight
+                            rawY - endAdjustY
                         )
                     }
                 }
@@ -1836,6 +1855,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     override fun upPageAnim(upRecorder: Boolean) {
+        updateParagraphMode()
         lifecycleScope.launch {
             binding.readView.upPageAnim(upRecorder)
             upBookmarkIndicator()
@@ -2106,10 +2126,35 @@ class ReadBookActivity : BaseReadBookActivity(),
         replaceActivity.launch(Intent(this, ReplaceRuleActivity::class.java))
     }
 
+    private val readerOverlayController by lazy {
+        ReaderOverlayController(
+            composeView = binding.readerOverlayCompose,
+            lifecycleScope = lifecycleScope,
+            onHideReadMenuHud = {
+                if (menuLayoutIsVisible) {
+                    binding.readMenu.runMenuOut()
+                }
+            },
+            onOpenLegacyStyleDialog = {
+                showDialogFragment<ReadStyleDialog>()
+            },
+            onOpenLegacyToc = {
+                ReadBook.book?.let { tocActivity.launch(it.bookUrl) }
+            },
+            onJumpToChapter = { chapterIndex ->
+                viewModel.openChapter(chapterIndex)
+            },
+        )
+    }
+
     /**
      * 打开目录
      */
     override fun openChapterList() {
+        if (AppConfig.bookGroupStyle == 2) {
+            readerOverlayController.openToc()
+            return
+        }
         ReadBook.book?.let {
             tocActivity.launch(it.bookUrl)
         }
@@ -2163,6 +2208,10 @@ class ReadBookActivity : BaseReadBookActivity(),
      * 显示阅读样式配置
      */
     override fun showReadStyle() {
+        if (AppConfig.bookGroupStyle == 2) {
+            readerOverlayController.openTypography()
+            return
+        }
         showDialogFragment<ReadStyleDialog>()
     }
 

@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.page.ReadView
 import io.legado.app.ui.book.read.page.entities.PageDirection
+import io.legado.app.ui.book.read.page.vertical.VerticalPageTurnHelper
 import io.legado.app.utils.screenshot
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -187,6 +188,14 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
 
     override fun setDirection(direction: PageDirection) {
         super.setDirection(direction)
+        if (isRtlPageTurn) {
+            when (direction) {
+                PageDirection.PREV -> calcCornerXY(0f, viewHeight.toFloat())
+                PageDirection.NEXT -> calcCornerXY(0f, startY)
+                else -> Unit
+            }
+            return
+        }
         when (direction) {
             PageDirection.PREV ->
                 //上一页滑动不出现对角
@@ -206,6 +215,20 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
     }
 
     override fun onAnimStart(animationSpeed: Int) {
+        if (isRtlPageTurn) {
+            val (dx, dy) = VerticalPageTurnHelper.rtlSimulationAnimDelta(
+                direction = mDirection,
+                isCancel = isCancel,
+                cornerX = mCornerX,
+                cornerY = mCornerY,
+                touchX = touchX,
+                touchY = touchY,
+                viewWidth = viewWidth,
+                viewHeight = viewHeight,
+            )
+            startScroll(touchX.toInt(), touchY.toInt(), dx.toInt(), dy.toInt(), animationSpeed)
+            return
+        }
         var dx: Float
         val dy: Float
         // dy 垂直方向滑动的距离，负值会使滚动向上滚动
@@ -518,7 +541,11 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
     }
 
     private fun calcPoints() {
-        mTouchX = touchX
+        mTouchX = if (abs(touchX - mCornerX) < 0.1f) {
+            mCornerX + if (mCornerX == 0) 0.1f else -0.1f
+        } else {
+            touchX
+        }
         mTouchY = touchY
 
         mMiddleX = (mTouchX + mCornerX) / 2

@@ -134,6 +134,12 @@ class ReadStyleDialog : BaseDialogFragment(R.layout.dialog_read_book_style),
         tvTip.setOnClickListener {
             TipConfigDialog().show(childFragmentManager, "tipConfigDialog")
         }
+        tvVerticalLayout.setOnClickListener {
+            ReadBookConfig.verticalLayout = !ReadBookConfig.verticalLayout
+            callBack?.upPageAnim(upRecorder = true)
+            upView()
+            postEvent(EventBus.UP_CONFIG, arrayListOf(8, 10, 13, 5))
+        }
         rgPageAnim.setOnCheckedChangeListener { _, checkedId ->
             if (updatingPageAnim) return@setOnCheckedChangeListener
             ReadBook.book?.setPageAnim(-1)
@@ -143,8 +149,11 @@ class ReadStyleDialog : BaseDialogFragment(R.layout.dialog_read_book_style),
         }
         cbShareLayout.onCheckedChangeListener = { _, isChecked ->
             val oldPageAnim = ReadBook.pageAnim()
+            val oldVertical = ReadBookConfig.verticalLayout
             ReadBookConfig.shareLayout = isChecked
-            if (ReadBook.pageAnim() != oldPageAnim) callBack?.upPageAnim()
+            if (ReadBook.pageAnim() != oldPageAnim || ReadBookConfig.verticalLayout != oldVertical) {
+                callBack?.upPageAnim(upRecorder = true)
+            }
             upView()
             postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 5))
         }
@@ -170,8 +179,10 @@ class ReadStyleDialog : BaseDialogFragment(R.layout.dialog_read_book_style),
         val oldIndex = ReadBookConfig.styleSelect
         if (index != oldIndex) {
             val oldPageAnim = ReadBook.pageAnim()
+            val oldVertical = ReadBookConfig.verticalLayout
             ReadBookConfig.styleSelect = index
             if (ReadBook.pageAnim() != oldPageAnim) callBack?.upPageAnim()
+            else if (ReadBookConfig.verticalLayout != oldVertical) callBack?.upPageAnim(upRecorder = true)
             upView()
             styleAdapter.notifyItemChanged(oldIndex)
             styleAdapter.notifyItemChanged(index)
@@ -191,6 +202,11 @@ class ReadStyleDialog : BaseDialogFragment(R.layout.dialog_read_book_style),
 
     private fun upView() = binding.run {
         textFontWeightConverter.upUi(ReadBookConfig.textBold)
+        val vertical = ReadBookConfig.verticalLayout
+        tvVerticalLayout.isSelected = vertical
+        tvVerticalLayout.setText(if (vertical) R.string.vertical_layout else R.string.horizontal_layout)
+        rbScrollAnim.isEnabled = !vertical
+        rbScrollAnim.alpha = if (vertical) 0.4f else 1f
         // Reflect the selected preset without replaying radio-button change callbacks.
         // Those callbacks can apply new padding while the old scroll page is still bound.
         updatingPageAnim = true

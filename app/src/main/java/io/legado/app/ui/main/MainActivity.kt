@@ -55,6 +55,8 @@ import io.legado.app.ui.association.ImportTxtTocRuleDialog
 import io.legado.app.ui.main.bookshelf.BaseBookshelfFragment
 import io.legado.app.ui.main.bookshelf.style1.BookshelfFragment1
 import io.legado.app.ui.main.bookshelf.style2.BookshelfFragment2
+import io.legado.app.ui.main.bookshelf.style3.BookshelfFragment3
+import io.legado.app.ui.main.bookshelf.style3.MainTabDestination
 import io.legado.app.ui.main.explore.ExploreFragment
 import io.legado.app.ui.main.my.MyFragment
 import io.legado.app.ui.main.rss.RssFragment
@@ -94,6 +96,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     private val idBookshelf = 0
     private val idBookshelf1 = 11
     private val idBookshelf2 = 12
+    private val idBookshelf3 = 13
     private val idExplore = 1
     private val idRss = 2
     private val idMy = 3
@@ -131,6 +134,11 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
             }
             (fragmentMap[getFragmentId(0)] as? BookshelfFragment2)?.let {
                 if (it.back()) {
+                    return@addCallback
+                }
+            }
+            (fragmentMap[getFragmentId(0)] as? BookshelfFragment3)?.let {
+                if (it.handleBack()) {
                     return@addCallback
                 }
             }
@@ -466,6 +474,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
                 if (it) {
                     viewPagerMain.setCurrentItem(bottomMenuCount - 1, false)
                 }
+                syncBookshelf3Chrome(viewPagerMain.currentItem)
             }
         }
         observeEvent<String>(EventBus.BOTTOM_BAR_SKIN) {
@@ -619,12 +628,37 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
 
             "my" -> binding.viewPagerMain.setCurrentItem(realPositions.indexOf(idMy), false)
         }
+        syncBookshelf3Chrome(binding.viewPagerMain.currentItem)
+    }
+
+    fun switchToMainTab(destination: MainTabDestination) {
+        val targetId = when (destination) {
+            MainTabDestination.BOOKSHELF -> idBookshelf
+            MainTabDestination.EXPLORE -> idExplore
+            MainTabDestination.RSS -> idRss
+            MainTabDestination.SETTINGS -> idMy
+        }
+        val index = realPositions.indexOf(targetId)
+        if (index in 0 until bottomMenuCount) {
+            binding.viewPagerMain.setCurrentItem(index, false)
+        }
+    }
+
+    private fun syncBookshelf3Chrome(position: Int) {
+        val isThumbFirstBookshelf = AppConfig.bookGroupStyle == 2 && position == 0
+        binding.viewPagerMain.swipeEnabled = !isThumbFirstBookshelf
+        binding.bottomNavigationView.visibility =
+            if (isThumbFirstBookshelf) android.view.View.GONE else android.view.View.VISIBLE
     }
 
     private fun getFragmentId(position: Int): Int {
         val id = realPositions[position]
         if (id == idBookshelf) {
-            return if (AppConfig.bookGroupStyle == 1) idBookshelf2 else idBookshelf1
+            return when (AppConfig.bookGroupStyle) {
+                1 -> idBookshelf2
+                2 -> idBookshelf3
+                else -> idBookshelf1
+            }
         }
         return id
     }
@@ -634,6 +668,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         override fun onPageSelected(position: Int) {
             pagePosition = position
             binding.bottomNavigationView.menu[realPositions[position]].isChecked = true
+            syncBookshelf3Chrome(position)
         }
 
     }
@@ -652,6 +687,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
             val fragmentId = getId(position)
             if ((fragmentId == idBookshelf1 && any is BookshelfFragment1)
                 || (fragmentId == idBookshelf2 && any is BookshelfFragment2)
+                || (fragmentId == idBookshelf3 && any is BookshelfFragment3)
                 || (fragmentId == idExplore && any is ExploreFragment)
                 || (fragmentId == idRss && any is RssFragment)
                 || (fragmentId == idMy && any is MyFragment)
@@ -665,6 +701,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
             return when (getId(position)) {
                 idBookshelf1 -> BookshelfFragment1(position)
                 idBookshelf2 -> BookshelfFragment2(position)
+                idBookshelf3 -> BookshelfFragment3(position)
                 idExplore -> ExploreFragment(position)
                 idRss -> RssFragment(position)
                 else -> MyFragment(position)

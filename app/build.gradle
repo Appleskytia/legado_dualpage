@@ -8,6 +8,7 @@ plugins {
 
     alias libs.plugins.android.application
     alias libs.plugins.kotlin.android
+    alias libs.plugins.kotlin.compose
     alias libs.plugins.kotlin.parcelize
     alias libs.plugins.room
     alias libs.plugins.ksp
@@ -106,6 +107,7 @@ android {
     buildFeatures {
         buildConfig = true
         viewBinding = true
+        compose = true
     }
     buildTypes {
         release {
@@ -264,6 +266,20 @@ dependencies {
     //lifecycle
     implementation(libs.lifecycle.common.java8)
     implementation(libs.lifecycle.service)
+    implementation(libs.lifecycle.runtime.compose)
+
+    //Jetpack Compose (minimal official core + Material 3 Expressive)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.animation)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.activity.compose)
+    implementation(libs.kotlinx.collections.immutable)
+    debugImplementation(libs.androidx.compose.ui.tooling)
 
     //media
     implementation(libs.media.media)

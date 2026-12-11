@@ -52,7 +52,8 @@ fun PersistentBottomCollapse(
     }
 
     val naturalHeight: Dp = with(density) { measuredHeightPx.toDp() }
-    val appliedModifier = if (measuredHeightPx > 0) {
+    val isAnimatingOrCollapsed = collapseFraction.value > 0.001f && measuredHeightPx > 0
+    val appliedModifier = if (isAnimatingOrCollapsed) {
         modifier
             .fillMaxWidth()
             .height(naturalHeight * (1f - collapseFraction.value))

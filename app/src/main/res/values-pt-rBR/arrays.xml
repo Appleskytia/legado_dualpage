@@ -11,6 +11,7 @@
 	<string-array name="group_style">
 		<item>Aba</item>
 		<item>Pasta</item>
+		<item>Thumb-First Expressive</item>
 	</string-array>
 
 	<string-array name="indent">

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -153,21 +154,6 @@ fun TextFirstBookCard(
                         sourceOrigin = book.origin,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    if (isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
@@ -200,7 +186,7 @@ fun TextFirstBookCard(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                // Right: exact unread count capsule (+N) or subtle error indicator + faint overflow button
+                // Right: exact unread count capsule (+N) + fixed 40.dp action/selection slot (zero horizontal shift)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -230,17 +216,37 @@ fun TextFirstBookCard(
                             )
                         }
                     }
-                    if (!isSelectionMode) {
-                        IconButton(
-                            onClick = onOpenDetails,
-                            modifier = Modifier.size(34.dp),
-                        ) {
+                    Box(
+                        modifier = Modifier.size(40.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isSelectionMode) {
                             Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                modifier = Modifier.size(18.dp),
+                                imageVector = if (isSelected) {
+                                    Icons.Rounded.CheckCircle
+                                } else {
+                                    Icons.Rounded.RadioButtonUnchecked
+                                },
+                                contentDescription = if (isSelected) "已選取" else "未選取",
+                                tint = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                },
+                                modifier = Modifier.size(22.dp),
                             )
+                        } else {
+                            IconButton(
+                                onClick = onOpenDetails,
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = "詳情",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }

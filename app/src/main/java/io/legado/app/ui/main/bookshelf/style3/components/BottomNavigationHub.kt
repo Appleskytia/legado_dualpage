@@ -10,10 +10,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -26,11 +24,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -54,37 +52,39 @@ import io.legado.app.ui.main.bookshelf.style3.BookshelfOverlay
 import io.legado.app.ui.main.bookshelf.style3.MainTabDestination
 
 /**
- * Floating bottom navigation capsule + refresh-first circular FAB hub
+ * Floating bottom navigation capsule + action `+` circular FAB hub
  * (`legado-thumb-first-spec` Section 4).
  *
- * - Full-width 3-tab capsule (`書架`, `發現`, `設定`); re-tapping `書架` summons the
- *   non-modal GroupSheet directly above this bar.
+ * - 4-item capsule (handedness-mirrored so highest-frequency controls sit closest to the FAB):
+ *   - Right-handed: `[ 設定 | 發現 | 書架▾ | 🔍 ]  ( + )`
+ *   - Left-handed:  `( + )  [ 🔍 | 書架▾ | 發現 | 設定 ]`
+ * - Re-tapping `書架▾` toggles the non-modal GroupSheet; tapping `🔍` toggles SearchSheet.
  * - Circular FAB:
- *   - Normal single tap: refresh bookshelf updates (with same-hue outer progress ring).
- *   - Long press: expand staggered fan-out menu (when open, single tap collapses).
- *   - Selection mode: morphs into secondary-container counter orb; tap opens BatchActionSheet.
- * - Automatically mirrors order in left-handed mode.
+ *   - Normal single tap: smoothly rotates `+` by 135° into `×` and toggles the 5-action FabMenu.
+ *   - Selection mode: morphs into secondary-container counter orb; tap toggles BatchActionSheet.
+ *   - Pull-to-refresh active: displays a same-hue outer progress ring around the FAB.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BottomNavigationHub(
     bookshelfLabel: String,
     hasActiveFilterOrGroup: Boolean,
+    hasActiveSearchQuery: Boolean,
     activeOverlay: BookshelfOverlay,
     isLeftHanded: Boolean,
     isRefreshing: Boolean,
     isSelectionMode: Boolean,
     selectedCount: Int,
     onReselectBookshelf: () -> Unit,
+    onSearchClick: () -> Unit,
     onSwitchTab: (MainTabDestination) -> Unit,
     onFabClick: () -> Unit,
-    onFabLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
     val sameHue = LocalSameHueColors.current
     val isFabMenuOpen = activeOverlay is BookshelfOverlay.FabMenu
     val isGroupSheetOpen = activeOverlay is BookshelfOverlay.GroupSheet
+    val isSearchActive = activeOverlay is BookshelfOverlay.SearchSheet || hasActiveSearchQuery
 
     val navCapsule: @Composable (Modifier) -> Unit = { capsuleModifier ->
         Surface(
@@ -97,16 +97,29 @@ fun BottomNavigationHub(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                val bookshelfTab: @Composable (Modifier) -> Unit = { itemMod ->
-                    HubNavPillItem(
-                        icon = Icons.Rounded.AutoStories,
+                val settingsButton: @Composable () -> Unit = {
+                    HubIconButton(
+                        icon = Icons.Rounded.Settings,
+                        contentDescription = "設定",
+                        highlighted = false,
+                        onClick = { onSwitchTab(MainTabDestination.SETTINGS) },
+                    )
+                }
+                val exploreButton: @Composable () -> Unit = {
+                    HubIconButton(
+                        icon = Icons.Rounded.Explore,
+                        contentDescription = "發現",
+                        highlighted = false,
+                        onClick = { onSwitchTab(MainTabDestination.EXPLORE) },
+                    )
+                }
+                val bookshelfPill: @Composable (Modifier) -> Unit = { itemMod ->
+                    HubBookshelfPill(
                         label = bookshelfLabel.ifBlank { "書架" },
-                        selected = true,
-                        showChevron = true,
                         chevronExpanded = isGroupSheetOpen,
                         showFilterDot = hasActiveFilterOrGroup,
                         onClick = {
@@ -116,34 +129,30 @@ fun BottomNavigationHub(
                         modifier = itemMod,
                     )
                 }
-                val exploreTab: @Composable (Modifier) -> Unit = { itemMod ->
-                    HubNavPillItem(
-                        icon = Icons.Rounded.Explore,
-                        label = "發現",
-                        selected = false,
-                        onClick = { onSwitchTab(MainTabDestination.EXPLORE) },
-                        modifier = itemMod,
-                    )
-                }
-                val settingsTab: @Composable (Modifier) -> Unit = { itemMod ->
-                    HubNavPillItem(
-                        icon = Icons.Rounded.Settings,
-                        label = "設定",
-                        selected = false,
-                        onClick = { onSwitchTab(MainTabDestination.SETTINGS) },
-                        modifier = itemMod,
+                val searchButton: @Composable () -> Unit = {
+                    HubIconButton(
+                        icon = Icons.Rounded.Search,
+                        contentDescription = "書櫃搜尋",
+                        highlighted = isSearchActive,
+                        showDot = hasActiveSearchQuery,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSearchClick()
+                        },
                     )
                 }
 
-                // Mirror high-frequency bookshelf tab closer to the FAB side
+                // Place highest-frequency 書架▾ & 🔍 closest to the FAB side
                 if (isLeftHanded) {
-                    bookshelfTab(Modifier.weight(1.35f))
-                    exploreTab(Modifier.weight(0.85f))
-                    settingsTab(Modifier.weight(0.85f))
+                    searchButton()
+                    bookshelfPill(Modifier.weight(1f))
+                    exploreButton()
+                    settingsButton()
                 } else {
-                    settingsTab(Modifier.weight(0.85f))
-                    exploreTab(Modifier.weight(0.85f))
-                    bookshelfTab(Modifier.weight(1.35f))
+                    settingsButton()
+                    exploreButton()
+                    bookshelfPill(Modifier.weight(1f))
+                    searchButton()
                 }
             }
         }
@@ -167,6 +176,14 @@ fun BottomNavigationHub(
             animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
             label = "fab_fg",
         )
+        val fabRotation by animateFloatAsState(
+            targetValue = if (isFabMenuOpen) 135f else 0f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+            label = "fab_add_rotation",
+        )
 
         Box(
             modifier = Modifier.size(60.dp),
@@ -176,14 +193,10 @@ fun BottomNavigationHub(
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
-                    .combinedClickable(
+                    .clickable(
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onFabClick()
-                        },
-                        onLongClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onFabLongClick()
                         },
                     ),
                 shape = CircleShape,
@@ -193,40 +206,28 @@ fun BottomNavigationHub(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     AnimatedContent(
-                        targetState = when {
-                            isSelectionMode -> "count_$selectedCount"
-                            isFabMenuOpen -> "close"
-                            else -> "refresh"
-                        },
+                        targetState = isSelectionMode,
                         transitionSpec = {
                             (fadeIn() + scaleIn(initialScale = 0.78f)) togetherWith
                                 (fadeOut() + scaleOut(targetScale = 0.78f))
                         },
                         label = "fab_persona",
-                    ) { persona ->
-                        when {
-                            persona.startsWith("count_") -> {
-                                Text(
-                                    text = selectedCount.toString(),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                )
-                            }
-                            persona == "close" -> {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "關閉選單",
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
-                            else -> {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "刷新書架",
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
+                    ) { selecting ->
+                        if (selecting) {
+                            Text(
+                                text = selectedCount.toString(),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = if (isFabMenuOpen) "關閉動作選單" else "展開動作選單",
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .rotate(fabRotation),
+                            )
                         }
                     }
                 }
@@ -259,26 +260,71 @@ fun BottomNavigationHub(
 }
 
 @Composable
-private fun HubNavPillItem(
+private fun HubIconButton(
     icon: ImageVector,
-    label: String,
-    selected: Boolean,
+    contentDescription: String,
+    highlighted: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    showChevron: Boolean = false,
-    chevronExpanded: Boolean = false,
-    showFilterDot: Boolean = false,
+    showDot: Boolean = false,
 ) {
-    val bgColor = if (selected) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
+    val bgColor by animateColorAsState(
+        targetValue = if (highlighted) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "hub_icon_bg",
+    )
+    val tint by animateColorAsState(
+        targetValue = if (highlighted) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "hub_icon_tint",
+    )
+
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(bgColor)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(20.dp),
+            )
+            if (showDot) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+            }
+        }
     }
-    val tint = if (selected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+}
+
+@Composable
+private fun HubBookshelfPill(
+    label: String,
+    chevronExpanded: Boolean,
+    showFilterDot: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bgColor = MaterialTheme.colorScheme.secondaryContainer
+    val tint = MaterialTheme.colorScheme.onSecondaryContainer
     val chevronRotation by animateFloatAsState(
         targetValue = if (chevronExpanded) 180f else 0f,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
@@ -297,10 +343,10 @@ private fun HubNavPillItem(
     ) {
         Box {
             Icon(
-                imageVector = icon,
+                imageVector = Icons.Rounded.AutoStories,
                 contentDescription = label,
                 tint = tint,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
             )
             if (showFilterDot) {
                 Box(
@@ -312,26 +358,23 @@ private fun HubNavPillItem(
                 )
             }
         }
-        if (selected) {
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = tint,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (showChevron) {
-                Spacer(modifier = Modifier.width(2.dp))
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowUp,
-                    contentDescription = null,
-                    tint = tint.copy(alpha = 0.7f),
-                    modifier = Modifier
-                        .size(16.dp)
-                        .rotate(chevronRotation),
-                )
-            }
-        }
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Spacer(modifier = Modifier.width(2.dp))
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowUp,
+            contentDescription = null,
+            tint = tint.copy(alpha = 0.7f),
+            modifier = Modifier
+                .size(16.dp)
+                .rotate(chevronRotation),
+        )
     }
 }

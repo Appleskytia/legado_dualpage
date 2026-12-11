@@ -81,7 +81,6 @@ import io.legado.app.ui.main.bookshelf.style3.QuickFilter
 fun BookshelfOverlaySlot(
     uiState: BookshelfUiState,
     onDismiss: () -> Unit,
-    onOpenSearchSheet: () -> Unit,
     onSelectGroup: (Long) -> Unit,
     onSelectQuickFilter: (QuickFilter) -> Unit,
     onOpenGroupManage: () -> Unit,
@@ -158,7 +157,6 @@ fun BookshelfOverlaySlot(
             BookshelfOverlay.FabMenu -> {
                 FabFanOutMenu(
                     isLeftHanded = uiState.isLeftHanded,
-                    onOpenLocalSearch = onOpenSearchSheet,
                     onOpenGlobalSearch = { onDismiss(); onOpenGlobalSearch(null) },
                     onOpenLocalImport = { onDismiss(); onOpenLocalImport() },
                     onEnterSelectionMode = onEnterSelectionMode,
@@ -467,7 +465,6 @@ private fun InvertedSearchOverlay(
 @Composable
 private fun FabFanOutMenu(
     isLeftHanded: Boolean,
-    onOpenLocalSearch: () -> Unit,
     onOpenGlobalSearch: () -> Unit,
     onOpenLocalImport: () -> Unit,
     onEnterSelectionMode: () -> Unit,
@@ -476,7 +473,7 @@ private fun FabFanOutMenu(
 ) {
     val alignment = if (isLeftHanded) Alignment.Start else Alignment.End
 
-    // Ordered farthest-to-closest from top to bottom so highest-frequency items sit closest to FAB
+    // Ordered farthest-to-closest from top to bottom so highest-frequency items sit closest to + FAB
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -508,11 +505,6 @@ private fun FabFanOutMenu(
             icon = Icons.Rounded.Public,
             label = "全站搜書",
             onClick = onOpenGlobalSearch,
-        )
-        FanOutMenuItem(
-            icon = Icons.Rounded.Search,
-            label = "書櫃內搜尋",
-            onClick = onOpenLocalSearch,
             emphasized = true,
         )
     }

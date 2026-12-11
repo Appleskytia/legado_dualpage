@@ -19,6 +19,7 @@
     <string-array name="group_style">
         <item>Thẻ</item>
         <item>Thư mục</item>
+        <item>Thumb-First Expressive</item>
     </string-array>
 
     <string-array name="theme_mode">

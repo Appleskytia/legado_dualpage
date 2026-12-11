@@ -78,17 +78,13 @@ class BookshelfFragment3() : BaseBookshelfFragment(0) {
                         onLongPressBook = { bookUrl ->
                             composeViewModel.enterSelectionMode(bookUrl)
                         },
-                        onFabClick = {
-                            when {
-                                uiState.isSelectionMode ->
-                                    composeViewModel.showOverlay(BookshelfOverlay.BatchActionSheet)
-                                uiState.activeOverlay is BookshelfOverlay.FabMenu ->
-                                    composeViewModel.dismissOverlay()
-                                else ->
-                                    activityViewModel.upToc(books, onlyUpdateRead)
-                            }
+                        onRefreshBookshelf = {
+                            activityViewModel.upToc(books, onlyUpdateRead)
                         },
-                        onFabLongClick = {
+                        onSearchClick = {
+                            composeViewModel.showOverlay(BookshelfOverlay.SearchSheet)
+                        },
+                        onFabClick = {
                             if (uiState.isSelectionMode) {
                                 composeViewModel.showOverlay(BookshelfOverlay.BatchActionSheet)
                             } else {
@@ -103,9 +99,6 @@ class BookshelfFragment3() : BaseBookshelfFragment(0) {
                             composeViewModel.showOverlay(BookshelfOverlay.GroupSheet)
                         },
                         onDismissOverlay = composeViewModel::dismissOverlay,
-                        onOpenSearchSheet = {
-                            composeViewModel.showOverlay(BookshelfOverlay.SearchSheet)
-                        },
                         onSelectGroup = composeViewModel::selectGroup,
                         onSelectQuickFilter = composeViewModel::selectQuickFilter,
                         onOpenGroupManage = {
